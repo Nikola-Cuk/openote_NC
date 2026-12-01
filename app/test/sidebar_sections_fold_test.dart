@@ -182,9 +182,13 @@ void main() {
     await tester.tap(newPage);
     await tester.pumpAndSettle();
     final renamedId = app.pageId!;
-    final untitled = find.descendant(
-        of: organizer, matching: find.text('Untitled page'));
-    await tester.tapAt(tester.getCenter(untitled), buttons: kSecondaryButton);
+    expect(app.titleEditing, isTrue);
+    final newRow = find.descendant(
+      of: organizer,
+      matching: find.byWidgetPredicate(
+          (widget) => widget is Draggable<String> && widget.data == renamedId),
+    );
+    await tester.tapAt(tester.getCenter(newRow), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename'));
     await tester.pumpAndSettle();

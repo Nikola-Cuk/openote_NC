@@ -1943,9 +1943,21 @@
     "description": "Supporting line under settingsSync. GitHub is a product name."
   },
   "settingsPageNavigation": "Page navigation",
+  "@settingsPageNavigation": {
+    "description": "Appearance setting that chooses where the list of notebook pages appears."
+  },
   "settingsPageNavigationTop": "Top Tabs",
+  "@settingsPageNavigationTop": {
+    "description": "Page navigation choice for horizontal page tabs above the canvas."
+  },
   "settingsPageNavigationLeft": "Left Sidebar",
+  "@settingsPageNavigationLeft": {
+    "description": "Page navigation choice for a vertical page list to the left of the canvas."
+  },
   "settingsPageNavigationRight": "Right Sidebar",
+  "@settingsPageNavigationRight": {
+    "description": "Page navigation choice for a vertical page list to the right of the canvas."
+  },
   "settingsTheme": "Theme",
   "@settingsTheme": {
     "description": "Row label: light, dark, or follow the computer."

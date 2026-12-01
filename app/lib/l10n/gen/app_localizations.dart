@@ -2405,25 +2405,25 @@ abstract class L {
   /// **'Back up this notebook to GitHub or a folder.'**
   String get settingsSyncHint;
 
-  /// No description provided for @settingsPageNavigation.
+  /// Appearance setting that chooses where the list of notebook pages appears.
   ///
   /// In en, this message translates to:
   /// **'Page navigation'**
   String get settingsPageNavigation;
 
-  /// No description provided for @settingsPageNavigationTop.
+  /// Page navigation choice for horizontal page tabs above the canvas.
   ///
   /// In en, this message translates to:
   /// **'Top Tabs'**
   String get settingsPageNavigationTop;
 
-  /// No description provided for @settingsPageNavigationLeft.
+  /// Page navigation choice for a vertical page list to the left of the canvas.
   ///
   /// In en, this message translates to:
   /// **'Left Sidebar'**
   String get settingsPageNavigationLeft;
 
-  /// No description provided for @settingsPageNavigationRight.
+  /// Page navigation choice for a vertical page list to the right of the canvas.
   ///
   /// In en, this message translates to:
   /// **'Right Sidebar'**
