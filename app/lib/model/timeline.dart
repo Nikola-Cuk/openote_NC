@@ -2,7 +2,99 @@ import '../core/ids.dart';
 import 'models.dart';
 
 const timelineEventsKey = 'events';
-const timelineDefaultSize = (width: 720.0, height: 280.0);
+const timelineDefaultSize = (width: 720.0, height: 350.0);
+
+const timelineCategoriesKey = 'categories';
+const defaultTimelineCategories = [
+  'New feature',
+  'Milestone',
+  'BugFix',
+  'Certificate expiration',
+];
+
+List<String> timelineCategories(Block block) {
+  final stored = block.content[timelineCategoriesKey];
+  return {
+    ...defaultTimelineCategories,
+    if (stored is List) ...stored.whereType<String>(),
+    for (final event in TimelineEvent.of(block))
+      if (event.details.category.isNotEmpty) event.details.category,
+  }.toList();
+}
+
+enum TimelineShape {
+  rectangle('Rectangle'),
+  circle('Circle'),
+  parallelogram('Parallelogram'),
+  activity('Activity'),
+  decision('Decision'),
+  note('Note');
+
+  const TimelineShape(this.label);
+  final String label;
+}
+
+class TimelineEventDetails {
+  const TimelineEventDetails({
+    this.category = '',
+    this.shape = TimelineShape.rectangle,
+    this.accent,
+    this.background,
+    this.textColor,
+    this.bold = true,
+    this.note = '',
+    this.location = '',
+    this.url = '',
+    this.showTitle = true,
+    this.showNote = false,
+    this.showLocation = false,
+    this.showUrl = false,
+  });
+
+  final String category;
+  final TimelineShape shape;
+  final String? accent, background, textColor;
+  final bool bold;
+  final String note, location, url;
+  final bool showTitle, showNote, showLocation, showUrl;
+
+  Map<String, dynamic> toJson() => {
+    if (category.isNotEmpty) 'category': category,
+    if (shape != TimelineShape.rectangle) 'shape': shape.name,
+    if (accent != null) 'accent': accent,
+    if (background != null) 'background': background,
+    if (textColor != null) 'textColor': textColor,
+    if (!bold) 'bold': false,
+    if (note.isNotEmpty) 'note': note,
+    if (location.isNotEmpty) 'location': location,
+    if (url.isNotEmpty) 'url': url,
+    if (!showTitle) 'showTitle': false,
+    if (showNote) 'showNote': true,
+    if (showLocation) 'showLocation': true,
+    if (showUrl) 'showUrl': true,
+  };
+
+  factory TimelineEventDetails.fromJson(Object? raw) {
+    if (raw is! Map) return const TimelineEventDetails();
+    String string(String key) => raw[key] is String ? raw[key] as String : '';
+    String? color(String key) => raw[key] is String ? raw[key] as String : null;
+    return TimelineEventDetails(
+      category: string('category'),
+      shape: TimelineShape.values.asNameMap()[raw['shape']] ?? TimelineShape.rectangle,
+      accent: color('accent'),
+      background: color('background'),
+      textColor: color('textColor'),
+      bold: raw['bold'] != false,
+      note: string('note'),
+      location: string('location'),
+      url: string('url'),
+      showTitle: raw['showTitle'] != false,
+      showNote: raw['showNote'] == true,
+      showLocation: raw['showLocation'] == true,
+      showUrl: raw['showUrl'] == true,
+    );
+  }
+}
 
 class TimelineEvent {
   TimelineEvent({
@@ -10,18 +102,24 @@ class TimelineEvent {
     required this.title,
     required this.day,
     this.canvasPageId,
+    this.details = const TimelineEventDetails(),
   }) : id = id ?? newId();
 
   final String id;
   final String title;
   final DateTime day;
   final String? canvasPageId;
+  final TimelineEventDetails details;
+
+  TimelineEvent withCanvas(String? pageId) => TimelineEvent(
+      id: id, title: title.trim(), day: day, canvasPageId: pageId, details: details);
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'day': day.toIso8601String(),
     if (canvasPageId != null) 'canvasPageId': canvasPageId,
+    if (details.toJson().isNotEmpty) 'details': details.toJson(),
   };
 
   static TimelineEvent? fromJson(Object? raw) {
@@ -32,6 +130,7 @@ class TimelineEvent {
     return TimelineEvent(
       id: id, title: title, day: day,
       canvasPageId: raw['canvasPageId'] is String ? raw['canvasPageId'] as String : null,
+      details: TimelineEventDetails.fromJson(raw['details']),
     );
   }
 

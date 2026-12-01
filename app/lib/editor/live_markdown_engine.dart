@@ -30,6 +30,7 @@ import 'live_markdown_controller.dart';
 import 'onote_text_editor.dart';
 import 'unicode_input.dart';
 import '../ui/context_menus.dart';
+import '../ui/insert_catalog.dart' show showInsertIntoFrame;
 import '../ui/link_dialog.dart';
 import '../ui/protect_dialog.dart' show confirmWindowOnto;
 import '../ui/save_picture.dart';
@@ -1646,11 +1647,21 @@ class _LiveMarkdownSession extends OnoteEditSession {
         final picture = _pictureMenuItems(context, editable);
         final link = _linkMenuItems(context, editable);
         final cards = _flashcardMenuItems(editable);
+        final host = app.blockById(blockId);
         // The block menu's clothes, so the two menus a right-click can
         // produce are one object with two contents — see
         // [onoteTextContextMenu].
         return onoteTextContextMenu(
-            context, editable, [...cards, ...picture, ...link, ...extra, ...items]);
+            context, editable, [
+              if (host != null && app.canInsertIntoFrame(host))
+                ContextMenuButtonItem(label: 'Insert into frame…', onPressed: () {
+                  final parent = _lastContext;
+                  if (parent == null || !parent.mounted) return;
+                  editable.hideToolbar();
+                  unawaited(showInsertIntoFrame(parent, app, host));
+                }),
+              ...cards, ...picture, ...link, ...extra, ...items,
+            ]);
       },
       onChanged: (v) {
         onChanged(v);

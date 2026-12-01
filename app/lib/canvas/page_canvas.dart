@@ -1122,6 +1122,60 @@ class _PageCanvasState extends State<PageCanvas> {
     return Rect.fromLTWH(b.x, b.y, b.w, known ?? _kUnmeasuredHeight);
   }
 
+  Widget _contentFrame(BuildContext context, Block frame, Rect rect) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = app.selectedIds.contains(frame.id);
+    final line = selected ? colors.primary : colors.outlineVariant;
+    return Positioned.fromRect(
+      key: ValueKey('content-frame-${frame.id}'),
+      rect: rect,
+      child: Stack(children: [
+        Positioned.fill(child: IgnorePointer(ignoring: app.inkToolInHand,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onSecondaryTapUp: (event) =>
+                showBlockMenu(context, app, frame, event.globalPosition),
+            child: DecoratedBox(decoration: BoxDecoration(
+              color: colors.surfaceContainer.withValues(alpha: .28),
+              border: Border.all(color: line, width: selected ? 1.5 : 1),
+              borderRadius: BorderRadius.circular(9),
+            )),
+          ),
+        )),
+        Positioned(left: 1, top: 1, right: 1, height: 22,
+          child: IgnorePointer(ignoring: app.inkToolInHand, child: Listener(
+            onPointerDown: (event) => app.claimedPointers.add(event.pointer),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => app.select(frame.id),
+              onSecondaryTapUp: (event) =>
+                  showBlockMenu(context, app, frame, event.globalPosition),
+              onPanStart: app.canInsertIntoFrame(frame) ? (_) {
+                app.select(frame.id);
+                app.pushUndo();
+              } : null,
+              onPanUpdate: app.canInsertIntoFrame(frame) ? (event) =>
+                  app.moveSelectedBy(event.delta.dx, event.delta.dy) : null,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.move,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  child: Row(children: [
+                    Icon(Icons.drag_indicator, size: 14, color: line),
+                    const SizedBox(width: 4),
+                    Expanded(child: Text(frame.content['label'] as String? ?? 'Frame',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant))),
+                  ]),
+                ),
+              ),
+            ),
+          )),
+        ),
+      ]),
+    );
+  }
+
   /// Anything on the page that brings its own background.
   ///
   /// A picture and a PDF page are surfaces in their own right: writing on one
@@ -1810,9 +1864,12 @@ class _PageCanvasState extends State<PageCanvas> {
                         // the box the mouse should mean, so it paints (and
                         // therefore hit-tests) above everything while
                         // selected, and drops back into place on deselect.
+                        for (final frame in app.blocks.where((b) => b.type == BlockType.frame))
+                          if (app.frameBounds(frame) case final rect when visible.overlaps(rect))
+                            _contentFrame(context, frame, rect),
                         for (final b in ([
                           ...app.blocks.where((b) =>
-                              b.type != BlockType.ink &&
+                              b.type != BlockType.ink && b.type != BlockType.frame &&
                               (visible.overlaps(_cullRect(b)) ||
                                   app.selectedIds.contains(b.id) ||
                                   app.editingBlockId == b.id))

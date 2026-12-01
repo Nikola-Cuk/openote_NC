@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openote/editor/timeline_block_view.dart';
 import 'package:openote/model/models.dart';
 import 'package:openote/model/timeline.dart';
 import 'package:openote/state/app_state.dart';
@@ -25,7 +27,13 @@ void main() {
       final timelinePage = app.pageId!;
       app.addTimeline(const Offset(100, 200));
       final block = app.blocks.single;
-      final first = TimelineEvent(title: 'Kickoff', day: DateTime(2027, 1, 9));
+      final first = TimelineEvent(title: 'Kickoff', day: DateTime(2027, 1, 9),
+        details: const TimelineEventDetails(
+          category: 'Planning', shape: TimelineShape.decision,
+          accent: '112233', background: 'ddeeff', textColor: '337799',
+          bold: false, note: 'Bring the draft', location: 'Office', url: 'https://example.com',
+          showTitle: false, showNote: true, showUrl: true,
+        ));
       final last = TimelineEvent(title: 'Delivery', day: DateTime(2027, 3, 11));
       app.saveTimelineEvent(block, last);
       app.saveTimelineEvent(block, first);
@@ -41,6 +49,14 @@ void main() {
       await app.selectPage(timelinePage);
       final reopened = app.blocks.single;
       expect(TimelineEvent.of(reopened).first.canvasPageId, canvas);
+      expect(TimelineEvent.of(reopened).first.details.toJson(), first.details.toJson());
+      expect(timelineCategories(reopened), containsAll([...defaultTimelineCategories, 'Planning']));
+      app.saveTimelineEvent(reopened,
+          TimelineEvent(id: first.id, title: first.title, day: first.day,
+              details: const TimelineEventDetails(shape: TimelineShape.note)));
+      expect(TimelineEvent.of(reopened).first.details.shape, TimelineShape.note);
+      expect(TimelineEvent.of(reopened).first.canvasPageId, canvas);
+      expect(timelineCategories(reopened), contains('Planning'));
       await app.openTimelineCanvas(reopened, first);
       expect(app.pageId, canvas);
       expect(app.blocks.single.content['text'], 'Event notes');
@@ -53,6 +69,53 @@ void main() {
         // A platform file handle may still be closing.
       }
     }
+  });
+
+  testWidgets('timeline can search fields and jump to a date between events', (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    late AppState app;
+    final dir = Directory.systemTemp.createTempSync('onote_timeline_navigation_');
+    AppState.syncLogEnabled = false;
+    await t.runAsync(() async {
+      final repo = await Repository.openAt(dir);
+      final notebook = await repo.createNotebook('Navigation');
+      app = AppState(repo);
+      await app.selectNotebook(notebook.id);
+      app.addTimeline(const Offset(100, 200));
+    });
+    addTearDown(() {
+      app.dispose();
+      AppState.syncLogEnabled = true;
+      try { dir.deleteSync(recursive: true); } on FileSystemException { }
+    });
+    final block = app.blocks.single;
+    for (var i = 0; i < 7; i++) {
+      app.saveTimelineEvent(block, TimelineEvent(title: 'Event $i',
+          day: DateTime(2027, 1, 9 + 2 * i),
+          details: TimelineEventDetails(note: i == 6 ? 'unique location note' : '',
+              shape: TimelineShape.values[i % TimelineShape.values.length])));
+    }
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: 400, height: 350,
+        child: TimelineBlockView(block: block, app: app)),
+    ))));
+    expect(find.text('unique location note'), findsNothing);
+    await t.enterText(find.byKey(const ValueKey('timeline-search')), 'unique');
+    await t.pumpAndSettle();
+    expect(find.text('1/1'), findsOneWidget);
+    final scrollbar = t.widget<Scrollbar>(find.byKey(const ValueKey('timeline-track-scrollbar')));
+    expect(scrollbar.controller!.offset, greaterThan(0));
+
+    await t.tap(find.byTooltip('Go to date'));
+    await t.pumpAndSettle();
+    final calendar = find.byType(DatePickerDialog);
+    await t.tap(find.descendant(of: calendar, matching: find.text('10')));
+    await t.tap(find.descendant(of: calendar, matching: find.text('OK')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timeline-goto-marker')), findsOneWidget);
+    expect(scrollbar.controller!.offset, 0);
+    app.cancelPendingSave();
   });
 
   test('a timeline reminder can be snoozed, rescheduled and dismissed', () async {

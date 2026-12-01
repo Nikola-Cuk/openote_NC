@@ -64,6 +64,50 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
+  testWidgets('block menu adds controls to a shared frame that survives reload',
+      (tester) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    final page = app.nodes.firstWhere((node) => node.kind == NodeKind.page);
+    await tester.runAsync(() => app.selectPage(page.id));
+    final text = app.addBlock(Block(type: BlockType.text,
+        x: 100, y: 150, w: 280, content: {'text': 'Project notes'}));
+    await tester.pumpWidget(testApp(Builder(builder: (context) => TextButton(
+      onPressed: () => showBlockMenu(context, app, text, const Offset(40, 40)),
+      child: const Text('Open block menu'),
+    ))));
+    await tester.tap(find.text('Open block menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Insert into frame…'));
+    await tester.pumpAndSettle();
+    final timelineItem = find.descendant(
+        of: find.byType(AlertDialog), matching: find.text('Timeline'));
+    await tester.ensureVisible(timelineItem);
+    await tester.tap(timelineItem);
+    await tester.pumpAndSettle();
+    final frame = app.blocks.singleWhere((block) => block.type == BlockType.frame);
+    final timeline = app.blocks.singleWhere((block) => block.type == BlockType.timeline);
+    expect(text.frameId, frame.id);
+    expect(timeline.frameId, frame.id);
+    expect(timeline.y, greaterThan(app.blockRect(text).bottom));
+    await app.insertInFrame(timeline, (at) async {
+      app.addBlock(Block(type: BlockType.code, x: at.dx, y: at.dy,
+          content: {'source': 'print(1)'}));
+    });
+    final code = app.blocks.singleWhere((block) => block.type == BlockType.code);
+    expect(code.frameId, frame.id);
+    expect(app.blocks.where((block) => block.type == BlockType.frame), [frame]);
+    app.select(frame.id);
+    expect(app.selectedIds, containsAll([frame.id, text.id, timeline.id, code.id]));
+    final oldLeft = code.x;
+    app.moveSelectedBy(20, 0);
+    expect(code.x, oldLeft + 20);
+    await tester.runAsync(app.flushSave);
+    final saved = repo.readPage(app.notebookId!, page.id).blocks;
+    expect(saved.where((block) => block.frameId == frame.id).map((block) => block.id),
+        unorderedEquals([text.id, timeline.id, code.id]));
+    app.cancelPendingSave();
+  });
+
   group('the catalog itself', () {
     testWidgets('groups the insert tools for the menu', (tester) async {
       final l = await _translations(tester);

@@ -5061,6 +5061,81 @@ class AppState extends ChangeNotifier
   /// looks placed rather than dropped.
   Offset belowBlock(Block b) => Offset(b.x, blockRect(b).bottom + 12);
 
+  static final _frameInsertKey = Object();
+
+  bool canInsertIntoFrame(Block block) {
+    final nb = notebookId, page = pageId;
+    return nb != null && page != null && !notebookIsReadOnly(nb) &&
+        !isLocked(page) && !block.textLocked && identical(blockById(block.id), block);
+  }
+
+  Iterable<Block> frameMembers(Block frame) =>
+      blocks.where((block) => block.frameId == frame.id && block.id != frame.id);
+
+  Rect frameBounds(Block frame) {
+    final members = frameMembers(frame);
+    if (members.isEmpty) return blockRect(frame);
+    final inside = members.map(blockRect).reduce((a, b) => a.expandToInclude(b));
+    return Rect.fromLTRB(inside.left - 12, inside.top - 36,
+        inside.right + 12, inside.bottom + 12);
+  }
+
+  /// Reuse the normal Insert action, including any pickers it opens. Capture
+  /// its new blocks only, even if other edits run while a picker is open.
+  Future<void> insertInFrame(Block host, Future<void> Function(Offset) insert) async {
+    if (!canInsertIntoFrame(host)) return;
+    final page = pageId!, notebook = notebookId!;
+    final existing = host.type == BlockType.frame ? host : blockById(host.frameId);
+    final frame = existing?.type == BlockType.frame ? existing : null;
+    final members = frame == null ? [host] : frameMembers(frame).toList();
+    final inside = members.isEmpty ? blockRect(host) :
+        members.map(blockRect).reduce((a, b) => a.expandToInclude(b));
+    final anchor = Offset(inside.left, inside.bottom + 12);
+    final added = <Block>[];
+    try {
+      await runZoned(() async {
+        select(host.id);
+        await insert(anchor);
+      }, zoneValues: {_frameInsertKey: (app: this, host: host, page: page,
+          notebook: notebook, added: added)});
+    } finally {
+      if (added.isNotEmpty && pageId == page && notebookId == notebook &&
+          canInsertIntoFrame(host)) {
+        _finishFrameInsert(host, frame, added, anchor);
+      }
+    }
+  }
+
+  void _finishFrameInsert(Block host, Block? frame, List<Block> added, Offset anchor) {
+    final inserted = added.where((block) => identical(blockById(block.id), block)).toList();
+    if (inserted.isEmpty) return;
+    final liveFrame = identical(blockById(frame?.id), frame) ? frame : null;
+    final holder = liveFrame ?? addBlock(Block(type: BlockType.frame,
+        x: host.x - 12, y: host.y - 36, w: host.w + 24,
+        content: {'label': 'Frame'}), recordUndo: false);
+    if (host.type != BlockType.frame) host.frameId = holder.id;
+    final bounds = inserted.map(blockRect).reduce((a, b) => a.expandToInclude(b));
+    final delta = anchor - bounds.topLeft;
+    for (final block in inserted) {
+      block
+        ..frameId = holder.id
+        ..x += delta.dx
+        ..y += delta.dy;
+      clampBlockToPage(block);
+    }
+    final rect = frameBounds(holder);
+    holder
+      ..x = rect.left
+      ..y = rect.top
+      ..w = rect.width
+      ..h = rect.height;
+    markDirty();
+  }
+
+  ({AppState app, Block host, String page, String notebook, List<Block> added})?
+      get _frameInsertion => Zone.current[_frameInsertKey] as
+          ({AppState app, Block host, String page, String notebook, List<Block> added})?;
+
   /// The block a new one should be placed under, or null to fall back to the
   /// middle of the view. Never names a block on another page: [blockById]
   /// only looks at the open one.
@@ -7798,14 +7873,16 @@ class AppState extends ChangeNotifier
     // destroyed its type on the spot (the exact loss Block.rawType exists
     // to prevent). The format is the copy, the way it is the API.
     final newIds = <String>[];
-    final oldToNew = <String, String>{};
+    final oldToNew = {for (final block in list) block.id: newId()};
+    final frameOffset = at == null || !list.any((block) => block.type == BlockType.frame)
+        ? null : at - Offset(list.first.x, list.first.y);
     // One map for the whole paste, so blocks that shared a group still share
     // one afterwards.
     final oldToNewGroup = <String, String>{};
     for (final src in list) {
       final fresh = Block.fromJson({
         ...jsonDecode(jsonEncode(src.toJson())) as Map<String, dynamic>,
-        'id': newId(),
+        'id': oldToNew[src.id]!,
       });
       // A `groupId` is a link WITHIN the pasted selection, so rule 3 remaps it
       // rather than carrying it: the copies become their own group. Carried
@@ -7817,8 +7894,9 @@ class AppState extends ChangeNotifier
       if (fresh.textLocked) fresh.content.remove(Block.textLockKey);
       final g = fresh.groupId;
       if (g != null) fresh.groupId = oldToNewGroup.putIfAbsent(g, newId);
-      fresh.x = at?.dx ?? src.x + 28;
-      fresh.y = at?.dy ?? src.y + 28;
+      fresh.frameId = oldToNew[src.frameId];
+      fresh.x = frameOffset == null ? (at?.dx ?? src.x + 28) : src.x + frameOffset.dx;
+      fresh.y = frameOffset == null ? (at?.dy ?? src.y + 28) : src.y + frameOffset.dy;
       if (fresh.type == BlockType.ink) {
         final dx = fresh.x - src.x, dy = fresh.y - src.y;
         for (final sj in (fresh.content['strokes'] as List)) {
@@ -7831,7 +7909,6 @@ class AppState extends ChangeNotifier
       clampBlockToPage(fresh);
       blocks.add(fresh);
       newIds.add(fresh.id);
-      oldToNew[src.id] = fresh.id;
     }
     _relinkGraphs(oldToNew);
     // Pasting one member of a group gives it a fresh id nothing else shares,
@@ -9636,13 +9713,21 @@ class AppState extends ChangeNotifier
     if (!canEditTimeline(block) || event.title.trim().isEmpty) return;
     final events = TimelineEvent.of(block);
     final previous = events.where((e) => e.id == event.id).firstOrNull;
+    final saved = event.withCanvas(previous?.canvasPageId);
     if (previous == null ||
-        previous.title != event.title || previous.day != event.day) {
+        canonicalJson(previous.toJson()) != canonicalJson(saved.toJson())) {
       pushUndo();
+      final category = saved.details.category;
+      final categories = timelineCategories(block);
+      if (category.isNotEmpty && !categories.contains(category)) {
+        block.content[timelineCategoriesKey] = [
+          ...categories.where((name) => !defaultTimelineCategories.contains(name)),
+          category,
+        ];
+      }
       _setTimelineEvents(block, [
         ...events.where((e) => e.id != event.id),
-        TimelineEvent(id: event.id, title: event.title.trim(), day: event.day,
-            canvasPageId: previous?.canvasPageId),
+        saved,
       ]);
     }
     final key = _timelineReminderId(block, event);
@@ -9688,13 +9773,7 @@ class AppState extends ChangeNotifier
     if (canvasPage == null) return;
     _setTimelineEvents(block, [
       for (final entry in events)
-        if (entry.id == current.id)
-          TimelineEvent(
-            id: current.id, title: current.title, day: current.day,
-            canvasPageId: canvasPage.id,
-          )
-        else
-          entry,
+        if (entry.id == current.id) entry.withCanvas(canvasPage.id) else entry,
     ]);
     await selectPage(canvasPage.id);
   }
@@ -11099,6 +11178,11 @@ class AppState extends ChangeNotifier
           : blocks.map((e) => e.z).reduce((a, c) => a > c ? a : c) + 1);
     clampBlockToPage(b);
     blocks.add(b);
+    final frameInsert = _frameInsertion;
+    if (frameInsert != null && identical(frameInsert.app, this) &&
+        frameInsert.page == pageId && frameInsert.notebook == notebookId) {
+      frameInsert.added.add(b);
+    }
     markDirty(); // which notifies
     return b;
   }
@@ -11171,6 +11255,11 @@ class AppState extends ChangeNotifier
     if (blockById(id)?.textLocked ?? false) return;
     if (recordUndo) pushUndo();
     final removed = blockById(id);
+    if (removed?.type == BlockType.frame) {
+      for (final child in frameMembers(removed!)) {
+        child.frameId = null;
+      }
+    }
     if (removed != null && removed.type == BlockType.timeline) {
       for (final event in TimelineEvent.of(removed)) {
         planner.removeReminder(_timelineReminderId(removed, event));
@@ -11192,6 +11281,9 @@ class AppState extends ChangeNotifier
   void removeSelected() {
     if (selectedIds.isEmpty || selectionHasLockedText) return;
     pushUndo();
+    for (final block in blocks) {
+      if (selectedIds.contains(block.frameId)) block.frameId = null;
+    }
     for (final block in blocks.where(
         (b) => selectedIds.contains(b.id) && b.type == BlockType.timeline)) {
       for (final event in TimelineEvent.of(block)) {
@@ -11357,6 +11449,8 @@ class AppState extends ChangeNotifier
 
   bool _isEmptyTextDraft(Block b) =>
       b.id == editingBlockId &&
+      b.frameId == null &&
+      !identical(_frameInsertion?.host, b) &&
       b.type == BlockType.text &&
       !b.textLocked &&
       (!b.isDiagramCard || _newDiagramCards.contains(b.id)) &&
@@ -11410,6 +11504,10 @@ class AppState extends ChangeNotifier
       selectedIds
         ..clear()
         ..addAll(groupMembers(id));
+      final frame = blockById(id);
+      if (frame?.type == BlockType.frame) {
+        selectedIds.addAll(frameMembers(frame!).map((block) => block.id));
+      }
       // The block that was clicked stays the primary one, not whichever
       // member happens to come first: the object row and the inspector speak
       // for the thing under the pointer.

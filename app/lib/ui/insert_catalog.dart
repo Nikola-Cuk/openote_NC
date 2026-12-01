@@ -49,6 +49,7 @@ import '../editor/board_block_view.dart';
 import '../export/csv_import.dart';
 import '../export/pdf_import.dart';
 import '../model/models.dart';
+import '../model/timeline.dart' show timelineDefaultSize;
 import '../l10n/l10n.dart';
 import '../core/capabilities.dart';
 import '../state/app_state.dart';
@@ -216,6 +217,39 @@ Offset insertAnchor(AppState app, InsertItem item) {
 /// Every item, flattened, in the order the groups list them.
 List<InsertItem> get kInsertItems =>
     [for (final g in kInsertGroups) ...g.items];
+
+Future<void> showInsertIntoFrame(BuildContext context, AppState app, Block host) async {
+  if (!app.canInsertIntoFrame(host)) return;
+  final l = L.of(context);
+  final items = [
+    InsertItem(id: 'text', icon: Icons.text_fields, label: (l) => l.insertTextBox,
+      size: const Size(280, 48), run: (context, app, at) async {
+        final block = app.addBlock(Block(type: BlockType.text,
+            x: at.dx, y: at.dy, w: 280, content: {'text': ''}));
+        app.select(block.id, edit: true);
+      }),
+    for (final item in kInsertRibbon) ...[
+      item,
+      ...item.extras.where((item) => item.id != 'pdf-pages' && item.id != 'pdf-here'),
+    ],
+  ];
+  final choice = await showOnoteDialog<InsertItem>(context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Insert into frame'),
+      content: SizedBox(width: 340, child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final item in items)
+            ListTile(leading: Icon(item.icon), title: Text(item.menuLabel(l)),
+              enabled: item.available,
+              onTap: item.available ? () => Navigator.of(context).pop(item) : null),
+        ]),
+      )),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(),
+        child: Text(l.commonCancel))],
+    ));
+  if (!context.mounted || choice == null) return;
+  await app.insertInFrame(host, (at) => choice.run(context, app, at));
+}
 
 /// **The ribbon: one row, in the order the owner put them in.**
 ///
@@ -471,7 +505,7 @@ final List<InsertGroup> kInsertGroups = [
       id: 'timeline',
       icon: Icons.timeline,
       label: (_) => 'Timeline',
-      size: const Size(720, 280),
+      size: Size(timelineDefaultSize.width, timelineDefaultSize.height),
       run: (context, app, at) async => app.addTimeline(at),
     ),
     InsertItem(

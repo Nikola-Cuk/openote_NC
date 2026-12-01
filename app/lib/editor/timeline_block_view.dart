@@ -2,9 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/platform_open.dart';
 import '../model/models.dart';
 import '../model/timeline.dart';
 import '../state/app_state.dart';
+import '../ui/color_picker.dart';
+import '../ui/onote_dialog.dart';
 import '../ui/reminder_time_picker.dart';
 
 class TimelineBlockView extends StatefulWidget {
@@ -19,6 +22,9 @@ class TimelineBlockView extends StatefulWidget {
 
 class _TimelineBlockViewState extends State<TimelineBlockView> {
   final _scroll = ScrollController();
+  String _query = '';
+  String? _focusedEvent;
+  DateTime? _focusedDay;
 
   @override
   void dispose() {
@@ -38,6 +44,8 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
         event: event,
         reminderAt: existing != null && !existing.dismissed ? existing.at : null,
         startWithReminder: reminder,
+        app: app,
+        categories: timelineCategories(block),
       ),
     );
     if (!mounted || result == null) return;
@@ -90,6 +98,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                 ),
               ]),
             ),
+            _navigation(events),
             const Divider(height: 1),
             Expanded(
               child: events.isEmpty
@@ -107,20 +116,146 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     );
   }
 
+  List<double> _centers(List<TimelineEvent> events) {
+    final span = math.max(1, _dayNumber(events.last.day) - _dayNumber(events.first.day));
+    final result = <double>[87];
+    for (var i = 1; i < events.length; i++) {
+      final gap = _dayNumber(events[i].day) - _dayNumber(events[i - 1].day);
+      result.add(result.last + 164 + 190 * gap / span);
+    }
+    return result;
+  }
+
+  int _dayNumber(DateTime date) =>
+      DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch ~/
+      Duration.millisecondsPerDay;
+
+  double _dayPosition(List<TimelineEvent> events, DateTime day) {
+    final centers = _centers(events);
+    final wanted = _dayNumber(day);
+    for (var i = 0; i < events.length; i++) {
+      final end = _dayNumber(events[i].day);
+      if (wanted == end || (i == 0 && wanted < end)) return centers[i];
+      if (wanted < end) {
+        final start = _dayNumber(events[i - 1].day);
+        return centers[i - 1] +
+            (centers[i] - centers[i - 1]) * (wanted - start) / (end - start);
+      }
+    }
+    return centers.last;
+  }
+
+  void _reveal(double x) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      final target = (x - position.viewportDimension / 2)
+          .clamp(0.0, position.maxScrollExtent);
+      _scroll.animateTo(target, duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic);
+    });
+  }
+
+  List<TimelineEvent> _matches(List<TimelineEvent> events) => _query.isEmpty
+      ? const []
+      : events.where((event) => [
+            event.title, event.details.category, event.details.note,
+            event.details.location, event.details.url,
+          ].any((value) => value.toLowerCase().contains(_query))).toList();
+
+  void _jumpToEvent(List<TimelineEvent> events, TimelineEvent event) {
+    setState(() {
+      _focusedEvent = event.id;
+      _focusedDay = null;
+    });
+    _reveal(_centers(events)[events.indexOf(event)]);
+  }
+
+  Future<void> _goToDate(List<TimelineEvent> events) async {
+    final first = DateTime(1700), last = DateTime(2500, 12, 31);
+    final initial = _focusedDay ?? events.first.day;
+    final day = await showDatePicker(
+      context: context,
+      initialDate: initial.isBefore(first) ? first : (initial.isAfter(last) ? last : initial),
+      firstDate: first,
+      lastDate: last,
+    );
+    if (!mounted || day == null) return;
+    final currentEvents = TimelineEvent.of(block);
+    if (currentEvents.isEmpty) return;
+    setState(() {
+      _focusedDay = day;
+      _focusedEvent = null;
+    });
+    _reveal(_dayPosition(currentEvents, day));
+  }
+
+  Widget _navigation(List<TimelineEvent> events) {
+    final matches = _matches(events);
+    final at = matches.indexWhere((event) => event.id == _focusedEvent);
+    void step(int direction) {
+      final index = at < 0
+          ? (direction > 0 ? 0 : matches.length - 1)
+          : (at + direction) % matches.length;
+      _jumpToEvent(events, matches[index]);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 6, 4),
+      child: Row(children: [
+        Expanded(child: TextField(
+          key: const ValueKey('timeline-search'),
+          decoration: const InputDecoration(
+            hintText: 'Search events', isDense: true, prefixIcon: Icon(Icons.search, size: 17),
+          ),
+          onChanged: (value) {
+            setState(() {
+              _query = value.trim().toLowerCase();
+              _focusedDay = null;
+              _focusedEvent = null;
+            });
+            final updated = _matches(events);
+            if (updated.isNotEmpty) _jumpToEvent(events, updated.first);
+          },
+          onSubmitted: (_) { if (matches.isNotEmpty) step(1); },
+        )),
+        if (_query.isNotEmpty) ...[
+          const SizedBox(width: 6),
+          Text(matches.isEmpty ? '0' : '${at < 0 ? 0 : at + 1}/${matches.length}'),
+          IconButton(
+            tooltip: 'Previous event match',
+            icon: const Icon(Icons.chevron_left),
+            visualDensity: VisualDensity.compact,
+            onPressed: matches.isEmpty ? null : () => step(-1),
+          ),
+          IconButton(
+            tooltip: 'Next event match',
+            icon: const Icon(Icons.chevron_right),
+            visualDensity: VisualDensity.compact,
+            onPressed: matches.isEmpty ? null : () => step(1),
+          ),
+        ],
+        IconButton(
+          tooltip: 'Go to date',
+          icon: const Icon(Icons.calendar_month_outlined),
+          visualDensity: VisualDensity.compact,
+          onPressed: events.isEmpty ? null : () => _goToDate(events),
+        ),
+      ]),
+    );
+  }
+
   Widget _track(BuildContext context, List<TimelineEvent> events,
       BoxConstraints constraints, bool editable) {
     final colors = Theme.of(context).colorScheme;
-    const cardWidth = 136.0;
-    final centers = <double>[cardWidth / 2 + 10];
-    final span = math.max(1, events.last.day.difference(events.first.day).inDays);
-    for (var i = 1; i < events.length; i++) {
-      final gap = events[i].day.difference(events[i - 1].day).inDays;
-      centers.add(centers.last + cardWidth + 10 + 190 * gap / span);
-    }
+    const cardWidth = 154.0;
+    final centers = _centers(events);
     final width = math.max(constraints.maxWidth, centers.last + cardWidth / 2 + 10);
-    final height = math.max(208.0, constraints.maxHeight);
+    final height = math.max(254.0, constraints.maxHeight);
     final middle = height / 2;
-    return Scrollbar(
+    return SingleChildScrollView(
+      primary: false,
+      child: Scrollbar(
+      key: const ValueKey('timeline-track-scrollbar'),
       controller: _scroll,
       thumbVisibility: width > constraints.maxWidth,
       child: SingleChildScrollView(
@@ -128,7 +263,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
         scrollDirection: Axis.horizontal,
         child: SizedBox(
           width: width,
-          height: constraints.maxHeight,
+          height: height,
           child: Stack(
             alignment: Alignment.topLeft,
             children: [
@@ -142,8 +277,9 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
               for (var i = 0; i < events.length; i++) ...[
                 Positioned(
                   left: centers[i] - .5,
-                  top: i.isEven ? middle - 29 : middle,
-                  child: Container(width: 1, height: 29, color: colors.outline),
+                  top: 8,
+                  bottom: 8,
+                  child: Container(width: 1, color: colors.outlineVariant),
                 ),
                 Positioned(
                   top: i.isOdd ? middle + 28 : null,
@@ -158,9 +294,29 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                   child: _eventPoint(context, events[i], editable),
                 ),
               ],
+              if (_focusedDay case final day?)
+                Positioned(
+                  left: _dayPosition(events, day) - 1,
+                  top: 12,
+                  bottom: 12,
+                  child: IgnorePointer(key: const ValueKey('timeline-goto-marker'),
+                      child: Container(width: 2, color: colors.primary)),
+                ),
+              if (_focusedDay case final day?)
+                Positioned(
+                  left: (_dayPosition(events, day) - 73).clamp(0.0, width - 146),
+                  width: 146,
+                  top: middle + 6,
+                  child: IgnorePointer(child: Text(
+                    MaterialLocalizations.of(context).formatMediumDate(day),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: colors.primary),
+                  )),
+                ),
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -168,12 +324,13 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   Widget _eventPoint(BuildContext context, TimelineEvent event, bool editable) {
     final colors = Theme.of(context).colorScheme;
     final hasCanvas = app.node(event.canvasPageId) != null;
+    final accent = _accent(event, colors);
     final open = hasCanvas || editable;
     return Tooltip(
       message: hasCanvas ? 'Open canvas for ${event.title}' : 'Create canvas for ${event.title}',
       child: Material(
-        color: hasCanvas ? colors.primary : colors.primaryContainer,
-        shape: CircleBorder(side: BorderSide(color: colors.primary, width: 1.5)),
+        color: hasCanvas ? accent : Color.alphaBlend(accent.withValues(alpha: .24), colors.surface),
+        shape: CircleBorder(side: BorderSide(color: accent, width: 1.5)),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: open ? () => app.openTimelineCanvas(block, event) : null,
@@ -187,39 +344,135 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     );
   }
 
+  Color _accent(TimelineEvent event, ColorScheme colors) =>
+      onoteColorFromHex(event.details.accent) ?? colors.primary;
+
   Widget _eventLabel(BuildContext context, TimelineEvent event, bool editable) {
     final colors = Theme.of(context).colorScheme;
+    final details = event.details;
     final reminder = app.timelineReminder(block, event);
     final hasReminder = reminder != null && !reminder.dismissed;
     final date = MaterialLocalizations.of(context).formatMediumDate(event.day);
-    return Material(
-      elevation: 1,
-      color: colors.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
+    final accent = _accent(event, colors);
+    final focused = _focusedEvent == event.id;
+    final shape = _EventCardBorder(details.shape,
+        BorderSide(color: focused || details.accent != null
+            ? accent : colors.outlineVariant, width: focused ? 2 : 1));
+    final ink = onoteColorFromHex(details.textColor) ?? colors.onSurface;
+    final circle = details.shape == TimelineShape.circle;
+    final decision = details.shape == TimelineShape.decision;
+    final padding = circle || decision
+        ? const EdgeInsets.symmetric(horizontal: 17, vertical: 15)
+        : EdgeInsets.symmetric(
+            horizontal: details.shape == TimelineShape.parallelogram ? 23 : 9,
+            vertical: 6);
+    final card = Material(
+      elevation: focused ? 3 : 1,
+      color: onoteColorFromHex(details.background) ?? colors.surfaceContainer,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        customBorder: shape,
         onTap: editable ? () => _edit(event: event) : null,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(date,
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant))),
-              if (hasReminder)
-                Icon(Icons.notifications_active_outlined, size: 13, color: colors.primary),
-              if (editable) const Icon(Icons.edit_outlined, size: 12),
-            ]),
-            const SizedBox(height: 3),
-            Text(event.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-          ]),
+          padding: padding,
+          child: SingleChildScrollView(
+            primary: false,
+            child: DefaultTextStyle(
+              style: TextStyle(fontSize: 11, color: ink,
+                  fontWeight: details.bold ? FontWeight.bold : FontWeight.normal),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(date, key: ValueKey('event-date-${event.id}'),
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, color: ink))),
+                  if (hasReminder)
+                    Icon(Icons.notifications_active_outlined, size: 12, color: ink),
+                  if (editable && !circle && !decision)
+                    Icon(Icons.edit_outlined, size: 12, color: ink),
+                ]),
+                if (details.showTitle)
+                  Text(event.title, key: ValueKey('event-title-${event.id}'),
+                    style: const TextStyle(fontSize: 12)),
+                if (details.showNote && details.note.isNotEmpty) Text(details.note),
+                if (details.showLocation && details.location.isNotEmpty)
+                  Text(details.location),
+                if (details.showUrl && details.url.isNotEmpty)
+                  InkWell(
+                    onTap: PlatformOpen.isOpenableUrl(details.url) ? () async {
+                      final opened = await PlatformOpen.url(details.url);
+                      if (!opened && context.mounted) {
+                        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                          const SnackBar(content: Text('Could not open this URL.')));
+                      }
+                    } : null,
+                    child: Text(details.url, style: const TextStyle(decoration: TextDecoration.underline)),
+                  ),
+              ]),
+            ),
+          ),
         ),
       ),
     );
+    return Center(
+      child: SizedBox(
+        key: ValueKey('timeline-event-${event.id}'),
+        width: circle ? 96 : 154,
+        height: circle || decision ? 96 : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 96),
+          child: card,
+        ),
+      ),
+    );
+  }
+}
+
+class _EventCardBorder extends ShapeBorder {
+  const _EventCardBorder(this.shape, this.side);
+
+  final TimelineShape shape;
+  final BorderSide side;
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.all(side.width);
+
+  @override
+  ShapeBorder scale(double t) => _EventCardBorder(shape, side.scale(t));
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    final x = rect.left, y = rect.top, r = rect.right, b = rect.bottom;
+    final w = rect.width, h = rect.height;
+    return switch (shape) {
+      TimelineShape.rectangle => Path()..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(8))),
+      TimelineShape.activity => Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(math.min(16.0, h / 2)))),
+      TimelineShape.circle => Path()..addOval(rect),
+      TimelineShape.parallelogram => Path()
+        ..moveTo(x + 13, y)..lineTo(r, y)..lineTo(r - 13, b)..lineTo(x, b)..close(),
+      TimelineShape.decision => Path()
+        ..moveTo(x + w / 2, y)..lineTo(r, y + h / 2)
+        ..lineTo(x + w / 2, b)..lineTo(x, y + h / 2)..close(),
+      TimelineShape.note => Path()
+        ..moveTo(x, y)..lineTo(r - 12, y)..lineTo(r, y + 12)
+        ..lineTo(r, b)..lineTo(x, b)..close(),
+    };
+  }
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect.deflate(side.width), textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    final paint = side.toPaint();
+    canvas.drawPath(getOuterPath(rect.deflate(side.width / 2)), paint);
+    if (shape == TimelineShape.note) {
+      canvas.drawPath(Path()
+        ..moveTo(rect.right - 12, rect.top)
+        ..lineTo(rect.right - 12, rect.top + 12)
+        ..lineTo(rect.right, rect.top + 12), paint);
+    }
   }
 }
 
@@ -233,7 +486,10 @@ typedef _EventEdit = ({
 class _EventDialog extends StatefulWidget {
   const _EventDialog({
     required this.event, required this.reminderAt, required this.startWithReminder,
+    required this.app, required this.categories,
   });
+  final AppState app;
+  final List<String> categories;
   final TimelineEvent? event;
   final DateTime? reminderAt;
   final bool startWithReminder;
@@ -244,7 +500,22 @@ class _EventDialog extends StatefulWidget {
 
 class _EventDialogState extends State<_EventDialog> {
   final _form = GlobalKey<FormState>();
+  late final _original = widget.event?.details ?? const TimelineEventDetails();
   late final _title = TextEditingController(text: widget.event?.title);
+  late final _note = TextEditingController(text: _original.note);
+  late final _location = TextEditingController(text: _original.location);
+  late final _url = TextEditingController(text: _original.url);
+  late final _categories = [...widget.categories];
+  late String _category = _original.category;
+  late TimelineShape _shape = _original.shape;
+  late String? _accent = _original.accent;
+  late String? _background = _original.background;
+  late String? _textColor = _original.textColor;
+  late bool _bold = _original.bold;
+  late bool _showTitle = _original.showTitle;
+  late bool _showNote = _original.showNote;
+  late bool _showLocation = _original.showLocation;
+  late bool _showUrl = _original.showUrl;
   late DateTime _day = widget.event?.day ?? DateUtils.dateOnly(DateTime.now());
   late bool _remind = widget.startWithReminder || widget.reminderAt != null;
   late DateTime? _reminderAt =
@@ -255,6 +526,9 @@ class _EventDialogState extends State<_EventDialog> {
   @override
   void dispose() {
     _title.dispose();
+    _note.dispose();
+    _location.dispose();
+    _url.dispose();
     super.dispose();
   }
 
@@ -306,10 +580,56 @@ class _EventDialogState extends State<_EventDialog> {
       return;
     }
     Navigator.of(context).pop<_EventEdit>((
-      event: TimelineEvent(id: widget.event?.id, title: _title.text.trim(), day: _day),
+      event: TimelineEvent(id: widget.event?.id, title: _title.text.trim(), day: _day,
+        details: TimelineEventDetails(
+          category: _category, shape: _shape, accent: _accent, background: _background,
+          textColor: _textColor, bold: _bold, note: _note.text.trim(),
+          location: _location.text.trim(), url: _url.text.trim(), showTitle: _showTitle,
+          showNote: _showNote, showLocation: _showLocation, showUrl: _showUrl,
+        )),
       reminderAt: at, changeReminder: at != widget.reminderAt, remove: false,
     ));
   }
+
+  Future<void> _addCategory() async {
+    final name = await promptForText(context, title: 'New event category', okLabel: 'Add');
+    if (!mounted || name == null) return;
+    setState(() {
+      final existing = _categories.where((value) => value.toLowerCase() == name.toLowerCase()).firstOrNull;
+      _category = existing ?? name;
+      if (existing == null) _categories.add(name);
+    });
+  }
+
+  Widget _field(String label, TextEditingController controller, bool visible,
+      ValueChanged<bool> change, {bool requiredTitle = false, int maxLines = 1}) => Row(
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Expanded(child: TextFormField(
+        controller: controller, maxLines: maxLines, autofocus: requiredTitle,
+        decoration: InputDecoration(labelText: label),
+        validator: requiredTitle ? (value) => (value ?? '').trim().isEmpty
+            ? 'Enter a title for the event.' : null : null,
+      )),
+      const SizedBox(width: 8),
+      Tooltip(message: 'Show $label on card', child: Switch(value: visible, onChanged: change)),
+    ],
+  );
+
+  Widget _colour(String label, String? current, ValueChanged<String?> change) =>
+      ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: CircleAvatar(radius: 10,
+          backgroundColor: onoteColorFromHex(current) ?? Theme.of(context).colorScheme.outlineVariant),
+        title: Text(label),
+        trailing: Text(current ?? 'Automatic'),
+        onTap: () async {
+          final picked = await showOnoteColorPicker(context, widget.app,
+              title: label, initial: current, allowAuto: true);
+          if (mounted && picked != null) change(picked == 'auto' ? null : picked);
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -323,18 +643,43 @@ class _EventDialogState extends State<_EventDialog> {
           key: _form,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextFormField(
-                controller: _title, autofocus: true,
-                decoration: const InputDecoration(labelText: 'Event title'),
-                validator: (value) => (value ?? '').trim().isEmpty
-                    ? 'Enter a title for the event.' : null,
-              ),
+              _field('Event title', _title, _showTitle,
+                  (value) => setState(() => _showTitle = value), requiredTitle: true),
               ListTile(
                 leading: const Icon(Icons.event_outlined),
                 title: const Text('Timeline date'),
                 subtitle: Text(l.formatFullDate(_day)),
                 onTap: _pickDay,
               ),
+              Row(children: [
+                Expanded(child: DropdownButtonFormField<String>(
+                  initialValue: _category, isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('Uncategorized')),
+                    for (final name in _categories)
+                      DropdownMenuItem(value: name, child: Text(name, overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (value) => setState(() => _category = value ?? ''),
+                )),
+                IconButton(tooltip: 'Add category', onPressed: _addCategory,
+                    icon: const Icon(Icons.add)),
+              ]),
+              DropdownButtonFormField<TimelineShape>(
+                initialValue: _shape,
+                decoration: const InputDecoration(labelText: 'Shape'),
+                items: [for (final shape in TimelineShape.values)
+                  DropdownMenuItem(value: shape, child: Text(shape.label))],
+                onChanged: (value) { if (value != null) setState(() => _shape = value); },
+              ),
+              _colour('Event colour', _accent, (value) => setState(() => _accent = value)),
+              _colour('Shape background', _background, (value) => setState(() => _background = value)),
+              _colour('Text colour', _textColor, (value) => setState(() => _textColor = value)),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Bold text'),
+                  value: _bold, onChanged: (value) => setState(() => _bold = value)),
+              _field('Note', _note, _showNote, (value) => setState(() => _showNote = value), maxLines: 2),
+              _field('Location', _location, _showLocation, (value) => setState(() => _showLocation = value)),
+              _field('URL', _url, _showUrl, (value) => setState(() => _showUrl = value)),
               SwitchListTile(
                 title: const Text('Remind me'),
                 value: _remind,

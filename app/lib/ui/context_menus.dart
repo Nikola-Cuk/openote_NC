@@ -264,11 +264,13 @@ Future<void> showBlockMenu(BuildContext context, AppState app, Block b,
       // the menu is a row everything else has to be read past. The same
       // reasoning already kept "Text box" off this menu and, later, off the
       // Insert ribbon.
+      _item('insert-frame', Icons.add_box_outlined, 'Insert into frame…',
+          enabled: app.canInsertIntoFrame(b)),
       _item('copy', Icons.copy_outlined, 'Copy', shortcut: 'Ctrl+C'),
       _item('cut', Icons.cut_outlined, 'Cut',
           enabled: !app.selectionHasLockedText, shortcut: 'Ctrl+X'),
-      _item('duplicate', Icons.copy_all_outlined, 'Duplicate',
-          shortcut: 'Ctrl+D'),
+      if (b.type != BlockType.frame)
+        _item('duplicate', Icons.copy_all_outlined, 'Duplicate', shortcut: 'Ctrl+D'),
       // An imported PDF slide is locked so the pen can't shove it around.
       // Without a way back out, "won't move" reads as a broken control rather
       // than a state — and the slides now land on the user's own page.
@@ -346,6 +348,8 @@ Future<void> showBlockMenu(BuildContext context, AppState app, Block b,
     ],
   );
   switch (action) {
+    case 'insert-frame':
+      if (context.mounted) await showInsertIntoFrame(context, app, b);
     case 'text-lock':
       if (identical(app.blockById(b.id), b)) {
         app.setTextBlockLocked(b.id, locked: !b.textLocked);
