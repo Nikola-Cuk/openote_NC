@@ -257,6 +257,24 @@ String plainTextOf(String markdown) {
   return out.toString();
 }
 
+/// The readable contents of Markdown for search and the system clipboard.
+String visibleMarkdownText(String markdown) {
+  // Older colour commands could put one pair of braces around several lines.
+  // Unwrap those runs before projecting the lines with the inline parser.
+  final repaired = markdown.contains('\n') && markdown.contains('{{')
+      ? markdown.replaceAllMapped(_multilineColour, (match) {
+          final inner = match.group(1)!;
+          return inner.contains('\n') ? inner : match[0]!;
+        })
+      : markdown;
+  return repaired.split('\n').map((line) =>
+      _inlineText(_stripLineMarkers(line), preserveContent: true)).join('\n');
+}
+
+final _multilineColour = RegExp(
+    r'\{\{[#=][0-9a-f]{6}(?:[0-9a-f]{2})? ((?:\{\{[#=][0-9a-f]{6}(?:[0-9a-f]{2})? (?:(?!\}\})[\s\S])+\}\}|(?!\}\})[\s\S])+?)\}\}',
+    caseSensitive: false);
+
 /// Bullets, numbers, checkboxes, quote marks and heading hashes: punctuation
 /// of the layout, not of the sentence.
 String _stripLineMarkers(String line) {
@@ -281,7 +299,7 @@ final RegExp _checkbox = RegExp(r'^\[[ xX]\]\s+');
 final RegExp _rule = RegExp(r'^([-*_]\s*){3,}$');
 final RegExp _wordish = RegExp(r'[\p{L}\p{N}\u2022]', unicode: true);
 
-String _inlineText(String line) {
+String _inlineText(String line, {bool preserveContent = false}) {
   // **Most lines are plain prose**, and the shared classifier is one very
   // large alternation — measured as most of the cost of counting a page.
   // Every construct it can match needs one of these characters somewhere in
@@ -299,27 +317,30 @@ String _inlineText(String line) {
         // table"), not something anybody typed, and the payload's own words
         // are counted from the payload — see [_sourceOf]. Counting the alt
         // text as well would add two words per table to every page.
+        if (preserveContent) out.write(c.label ?? '');
         break;
       case MdInline.math:
       case MdInline.mathDisplay:
       case MdInline.mathPadded:
-        out.write(' • ');
+        out.write(preserveContent ? c.inner : ' • ');
       case MdInline.mathEmpty:
         break; // started and never written in
       case MdInline.wikiLink:
       case MdInline.extLink:
         // The words on the page are the label; nobody reads a URL aloud.
-        out.write(c.label ?? '');
+        final label = c.label ?? '';
+        out.write(preserveContent
+            ? _inlineText(label, preserveContent: true)
+            : label);
       case MdInline.bareUrl:
         // A pasted address IS one thing on the page, and a marker counting an
         // essay would count it once.
-        out.write(' • ');
+        out.write(preserveContent ? m[0] : ' • ');
       case MdInline.colour:
       case MdInline.highlightColour:
       case MdInline.boldItalic:
       case MdInline.bold:
       case MdInline.italic:
-      case MdInline.code:
       case MdInline.strike:
       case MdInline.highlight:
       case MdInline.underline:
@@ -327,7 +348,9 @@ String _inlineText(String line) {
       case MdInline.superscript:
         // Styling. The words inside it are still words — and they may hold
         // more markup, so they go back through.
-        out.write(_inlineText(c.inner));
+        out.write(_inlineText(c.inner, preserveContent: preserveContent));
+      case MdInline.code:
+        out.write(preserveContent ? c.inner : _inlineText(c.inner));
     }
     last = m.end;
   }

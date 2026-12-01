@@ -1359,6 +1359,7 @@ class _AppShellState extends State<AppShell> {
       // passes a quick smoke test and fails in real use.
       app.navCollapsed,
       app.pageNavigationLayout,
+      app.sectionNavigationLayout,
       app.navSectionsW,
       app.navPagesW,
       app.navHome,

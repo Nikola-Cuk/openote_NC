@@ -23,6 +23,7 @@ import '../ink/ink_codec.dart' show inkMimeType;
 import '../ink/ink_storage.dart';
 import '../model/history.dart';
 import '../model/models.dart';
+import '../model/page_stats.dart' show visibleMarkdownText;
 import '../sync/device_identity.dart';
 import '../sync/materializer.dart';
 import '../sync/op.dart' show Op, canonicalJson;
@@ -4069,14 +4070,6 @@ class Repository {
   final Map<String, Set<String>> _blobsFromContainer = {};
   final Map<String, Set<String>> _blobsNowhere = {};
 
-  /// Pages whose content contains [query], with a snippet around the first hit.
-  ///
-  /// Brute force over `page_mirror` by design (TEXT-7). An FTS5 index would be
-  /// faster, but it is a second thing to keep correct — it must be rebuilt on
-  /// every write, it can silently drift from the content, and the spec then has
-  /// to describe it for third-party writers. Scanning JSON is ~10 ms for a
-  /// 300-page notebook, which is well inside "instant" for a search box.
-  /// Revisit when a real notebook makes it slow, not before.
   /// Every page whose stored JSON contains [needle], by id.
   ///
   /// The cheap, exact way to find where one import's slides ended up: the
@@ -4100,31 +4093,37 @@ class Repository {
   List<({String pageId, String snippet})> searchPageContent(
       String notebookId, String query,
       {int? limit = 50, bool allMatches = false}) {
-    final q = query.trim().toLowerCase();
+    final q = query.trim().replaceAll(_searchWhitespace, ' ');
     if (q.isEmpty || (limit != null && limit <= 0)) return const [];
-    final raw = jsonEncode(q);
+    final match = RegExp(RegExp.escape(q), caseSensitive: false);
+    final raw = jsonEncode(q.toLowerCase());
     final needle = raw.substring(1, raw.length - 1);
     final out = <({String pageId, String snippet})>[];
     final rows = _db(notebookId).select('SELECT page_id, json FROM page_mirror');
     for (final r in rows) {
       final json = r['json'] as String;
-      if (!json.toLowerCase().contains(needle)) continue;
       final pageId = r['page_id'] as String;
-      final snippets = _searchSnippets(json, q);
+      // Project whole fields before matching and clipping. Clipping a raw
+      // field can cut off one end of a Markdown run and expose its markers.
+      final snippets = _searchSnippets(json, match);
       if (allMatches) {
         for (final snippet in snippets) {
           out.add((pageId: pageId, snippet: snippet));
           if (limit != null && out.length >= limit) return out;
         }
       } else {
-        out.add((pageId: pageId, snippet: snippets.firstOrNull ?? ''));
+        final snippet = snippets.firstOrNull;
+        if (snippet == null && !json.toLowerCase().contains(needle)) continue;
+        out.add((pageId: pageId, snippet: snippet ?? ''));
         if (limit != null && out.length >= limit) break;
       }
     }
     return out;
   }
 
-  static Iterable<String> _searchSnippets(String json, String query) sync* {
+  static final _searchWhitespace = RegExp(r'\s+');
+
+  static Iterable<String> _searchSnippets(String json, RegExp query) sync* {
     Object? page;
     try {
       page = jsonDecode(json);
@@ -4135,22 +4134,21 @@ class Repository {
     for (final block in page['blocks'] as List) {
       if (block is! Map || block['content'] is! Map) continue;
       final content = block['content'] as Map;
-      for (final text in {
+      for (final (raw, markdown) in {
         for (final field in ['text', 'sourceText', 'source', 'title', 'name'])
-          if (content[field] is String) content[field] as String,
+          if (content[field] is String)
+            (content[field] as String, field == 'text'),
         if (content['cells'] case final List rows)
-          for (final row in rows.whereType<List>()) ...row.whereType<String>(),
+          for (final row in rows.whereType<List>())
+            for (final cell in row.whereType<String>()) (cell, true),
       }) {
-        final lower = text.toLowerCase();
-        var from = 0;
-        while (from < lower.length) {
-          final hit = lower.indexOf(query, from);
-          if (hit < 0) break;
-          final start = (hit - 35).clamp(0, text.length);
-          final end = (hit + query.length + 55).clamp(start, text.length);
-          final context = text.substring(start, end).replaceAll(RegExp(r'\s+'), ' ').trim();
+        final text = (markdown ? visibleMarkdownText(raw) : raw)
+            .replaceAll(_searchWhitespace, ' ');
+        for (final hit in query.allMatches(text)) {
+          final start = (hit.start - 35).clamp(0, text.length);
+          final end = (hit.end + 55).clamp(start, text.length);
+          final context = text.substring(start, end).trim();
           yield '${start > 0 ? '…' : ''}$context${end < text.length ? '…' : ''}';
-          from = hit + query.length;
         }
       }
     }

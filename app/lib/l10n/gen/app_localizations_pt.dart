@@ -1450,6 +1450,12 @@ class LPt extends L {
   String get settingsPageNavigationRight => 'Barra lateral direita';
 
   @override
+  String get settingsSectionNavigation => 'Navegação de seções';
+
+  @override
+  String get settingsSectionNavigationMenu => 'Menu';
+
+  @override
   String get settingsTheme => 'Tema';
 
   @override

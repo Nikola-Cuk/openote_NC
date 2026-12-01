@@ -1958,6 +1958,14 @@
   "@settingsPageNavigationRight": {
     "description": "Page navigation choice for a vertical page list to the right of the canvas."
   },
+  "settingsSectionNavigation": "Section navigation",
+  "@settingsSectionNavigation": {
+    "description": "Appearance setting that chooses where notebook sections appear."
+  },
+  "settingsSectionNavigationMenu": "Menu",
+  "@settingsSectionNavigationMenu": {
+    "description": "Section navigation choice that opens a menu to pick a section."
+  },
   "settingsTheme": "Theme",
   "@settingsTheme": {
     "description": "Row label: light, dark, or follow the computer."

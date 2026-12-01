@@ -1456,6 +1456,12 @@ class LDe extends L {
   String get settingsPageNavigationRight => 'Seitenleiste rechts';
 
   @override
+  String get settingsSectionNavigation => 'Abschnittsnavigation';
+
+  @override
+  String get settingsSectionNavigationMenu => 'Menü';
+
+  @override
   String get settingsTheme => 'Design';
 
   @override

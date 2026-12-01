@@ -248,6 +248,9 @@ class _SidebarState extends State<Sidebar> {
   final _searchAnchor = LayerLink();
   final _tabKeys = <String, GlobalKey>{};
   final _tabScroll = ScrollController();
+  final _sectionTabScroll = ScrollController();
+  final _sectionTabKeys = <String, GlobalKey>{};
+  String? _visibleSection;
   String _query = '';
   String? _searchOrigin;
   String? _visiblePage;
@@ -260,6 +263,7 @@ class _SidebarState extends State<Sidebar> {
   void dispose() {
     _searchCtl.dispose();
     _tabScroll.dispose();
+    _sectionTabScroll.dispose();
     super.dispose();
   }
 
@@ -342,7 +346,9 @@ class _SidebarState extends State<Sidebar> {
     final l = L.of(context);
     final current = app.notebooks.where((n) => n.id == app.notebookId).firstOrNull;
     final section = app.activeSection;
-    final sections = app.nodes.where((n) => n.kind == NodeKind.section);
+    final sections = app.nodes.where((n) => n.kind == NodeKind.section).toList();
+    final sectionTabs = app.sectionNavigationLayout == SectionNavigationLayout.topTabs;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final searchWidth = (MediaQuery.sizeOf(context).width * .34).clamp(150.0, 360.0);
     return Material(
       color: context.surfaces.chrome2,
@@ -369,37 +375,44 @@ class _SidebarState extends State<Sidebar> {
                           ),
                         ),
                       ),
-                      const Icon(Icons.chevron_right, size: 16),
-                      Flexible(
-                        child: PopupMenuButton<TreeNode>(
-                          key: const ValueKey('section-picker'),
-                          tooltip: l.navShowSections,
-                          initialValue: section,
-                          onSelected: (node) => app.activateSection(node.id),
-                          itemBuilder: (context) => [
-                            for (final node in sections)
-                              PopupMenuItem(
-                                value: node,
-                                child: Text([
-                                  if (app.node(node.parentId) case final group?)
-                                    group.title,
-                                  node.title,
-                                ].join(' › ')),
+                      if (!sectionTabs) ...[
+                        const Icon(Icons.chevron_right, size: 16),
+                        Flexible(
+                          child: PopupMenuButton<TreeNode>(
+                            key: const ValueKey('section-picker'),
+                            tooltip: l.navShowSections,
+                            initialValue: section,
+                            onSelected: (node) => app.activateSection(node.id),
+                            itemBuilder: (context) => [
+                              for (final node in sections)
+                                PopupMenuItem(
+                                  value: node,
+                                  child: Text(_sectionLabel(node),
+                                      style: TextStyle(color: node.color == null
+                                          ? null : _sectionColor(node.color, dark))),
+                                ),
+                              if (sections.isNotEmpty) const PopupMenuDivider(),
+                              PopupMenuItem<TreeNode>(
+                                onTap: app.addSection,
+                                enabled: app.notebookId != null,
+                                child: Text(l.navNewSection),
                               ),
-                            if (sections.isNotEmpty) const PopupMenuDivider(),
-                            PopupMenuItem<TreeNode>(
-                              onTap: app.addSection,
-                              enabled: app.notebookId != null,
-                              child: Text(l.navNewSection),
+                            ],
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+                              child: _pickerLabel(section?.title ?? l.navSection,
+                                  Icons.folder_outlined, color: section?.color == null
+                                      ? null : _sectionColor(section!.color, dark)),
                             ),
-                          ],
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-                            child: _pickerLabel(section?.title ?? l.navSection,
-                                Icons.folder_outlined),
                           ),
                         ),
-                      ),
+                        if (section != null)
+                          Builder(builder: (context) => IconButton(
+                            tooltip: l.navColour,
+                            icon: const Icon(Icons.palette_outlined, size: 17),
+                            onPressed: () => _showSectionColours(context, section),
+                          )),
+                      ],
                       IconButton(
                         key: const ValueKey('open-notebook-organizer'),
                         icon: const Icon(Icons.account_tree_outlined, size: 17),
@@ -428,6 +441,8 @@ class _SidebarState extends State<Sidebar> {
               ],
             ),
           ),
+          if (!app.navCollapsed && sectionTabs)
+            _sectionTabs(context, sections),
           if (!app.navCollapsed &&
               app.pageNavigationLayout == PageNavigationLayout.topTabs &&
               section != null)
@@ -438,10 +453,124 @@ class _SidebarState extends State<Sidebar> {
     );
   }
 
-  Widget _pickerLabel(String label, IconData icon) => Row(
+  String _sectionLabel(TreeNode section) => [
+        if (app.node(section.parentId) case final group?) group.title,
+        section.title,
+      ].join(' › ');
+
+  void _showSectionColours(BuildContext context, TreeNode section,
+      [Offset? pointer]) {
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final button = context.findRenderObject()! as RenderBox;
+    final anchor = pointer == null
+        ? button.localToGlobal(Offset(0, button.size.height), ancestor: overlay)
+        : overlay.globalToLocal(pointer);
+    showMenu<String>(
+      context: context,
+      position: RelativeRect.fromSize(anchor & Size.zero, overlay.size),
+      items: [PopupMenuItem<String>(enabled: false, height: 36,
+          child: _SectionColorRow(app: app, section: section))],
+    );
+  }
+
+  Widget _sectionTabs(BuildContext context, List<TreeNode> sections) {
+    final l = L.of(context);
+    final ids = sections.map((section) => section.id).toSet();
+    _sectionTabKeys.removeWhere((id, _) => !ids.contains(id));
+    if (_visibleSection != app.activeSectionId) {
+      _visibleSection = app.activeSectionId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _sectionTabKeys[_visibleSection]?.currentContext;
+        if (mounted && target != null) {
+          Scrollable.ensureVisible(target, alignmentPolicy:
+              ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+          Scrollable.ensureVisible(target, alignmentPolicy:
+              ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+        }
+      });
+    }
+    return SizedBox(
+      key: const ValueKey('section-tabs'),
+      height: 40,
+      child: Row(children: [
+        Expanded(child: Scrollbar(
+          thickness: 3,
+          controller: _sectionTabScroll,
+          child: SingleChildScrollView(
+            key: PageStorageKey('sections-${app.notebookId}'),
+            controller: _sectionTabScroll,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(children: [
+              for (final section in sections) _sectionTab(context, section),
+            ]),
+          ),
+        )),
+        IconButton(
+          tooltip: l.navNewSection,
+          icon: const Icon(Icons.add, size: 18),
+          onPressed: app.notebookId == null ? null : app.addSection,
+        ),
+      ]),
+    );
+  }
+
+  Widget _sectionTab(BuildContext context, TreeNode section) {
+    final theme = Theme.of(context);
+    final selected = section.id == app.activeSectionId;
+    final colour = section.color == null
+        ? theme.colorScheme.primary
+        : _sectionColor(section.color, theme.brightness == Brightness.dark);
+    final accented = selected || section.color != null;
+    final label = _sectionLabel(section);
+    return Padding(
+      key: _sectionTabKeys.putIfAbsent(section.id, () => GlobalKey()),
+      padding: const EdgeInsets.only(right: 5, bottom: 3),
+      child: Semantics(
+        selected: selected,
+        child: Tooltip(
+          message: label,
+          child: Material(
+            color: accented
+                ? colour.withValues(alpha: selected ? .22 : .09)
+                : Colors.transparent,
+            child: Builder(
+              builder: (context) => InkWell(
+                onTap: () => app.activateSection(section.id),
+                onSecondaryTapUp: (event) =>
+                    _showSectionColours(context, section, event.globalPosition),
+                onLongPress: () => _showSectionColours(context, section),
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 230),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(
+                      width: 2,
+                      color: accented ? colour : Colors.transparent,
+                    )),
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pickerLabel(String label, IconData icon, {Color? color}) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 17),
+          Icon(icon, size: 17, color: color),
           const SizedBox(width: 6),
           Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
           const Icon(Icons.arrow_drop_down, size: 16),

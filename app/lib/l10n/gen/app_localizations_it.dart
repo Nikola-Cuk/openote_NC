@@ -1456,6 +1456,12 @@ class LIt extends L {
   String get settingsPageNavigationRight => 'Barra laterale destra';
 
   @override
+  String get settingsSectionNavigation => 'Navigazione delle sezioni';
+
+  @override
+  String get settingsSectionNavigationMenu => 'Menu';
+
+  @override
   String get settingsTheme => 'Tema';
 
   @override

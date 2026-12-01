@@ -17,6 +17,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openote/canvas/block_view.dart';
@@ -269,6 +270,38 @@ void main() {
       try {
         tmp.deleteSync(recursive: true);
       } catch (_) {}
+    });
+
+    testWidgets('the block header copies content without adding a block', (t) async {
+      if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+      String? copied;
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await t.pumpWidget(MaterialApp(
+        localizationsDelegates: kOnoteLocalizations,
+        supportedLocales: kOnoteLocales,
+        home: Scaffold(body: ListenableBuilder(
+          listenable: app,
+          builder: (_, __) => Stack(children: [
+            BlockView(block: block, app: app, controller: app.canvas),
+          ]),
+        )),
+      ));
+      app.select(block.id, edit: true);
+      await t.pumpAndSettle();
+      const draft = '{{#ab1234 **Lecture**}} notes';
+      app.activeEditor!.controller.text = draft;
+      await t.tap(find.byTooltip('Copy'));
+      await t.pumpAndSettle();
+      expect(copied, 'Lecture notes');
+      expect(app.blockClipboardAsText()?.text, draft);
+      expect(app.blocks, hasLength(1));
     });
 
     testWidgets('the picture lands in the box, not over it', (t) async {

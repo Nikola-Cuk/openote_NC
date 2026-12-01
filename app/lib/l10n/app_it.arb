@@ -408,6 +408,8 @@
   "settingsPageNavigationTop": "Schede in alto",
   "settingsPageNavigationLeft": "Barra laterale sinistra",
   "settingsPageNavigationRight": "Barra laterale destra",
+  "settingsSectionNavigation": "Navigazione delle sezioni",
+  "settingsSectionNavigationMenu": "Menu",
   "settingsTheme": "Tema",
   "settingsThemeDark": "Scuro",
   "settingsThemeLight": "Chiaro",

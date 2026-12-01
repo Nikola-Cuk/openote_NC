@@ -1441,6 +1441,12 @@ class LEn extends L {
   String get settingsPageNavigationRight => 'Right Sidebar';
 
   @override
+  String get settingsSectionNavigation => 'Section navigation';
+
+  @override
+  String get settingsSectionNavigationMenu => 'Menu';
+
+  @override
   String get settingsTheme => 'Theme';
 
   @override

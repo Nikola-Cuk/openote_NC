@@ -319,6 +319,18 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   List<Widget> _page(_Group g, L l) => switch (g) {
         _Group.appearance => [
             _row(
+              l.settingsSectionNavigation,
+              _choice(
+                SectionNavigationLayout.values,
+                app.sectionNavigationLayout,
+                app.setSectionNavigationLayout,
+                (layout) => switch (layout) {
+                  SectionNavigationLayout.menu => l.settingsSectionNavigationMenu,
+                  SectionNavigationLayout.topTabs => l.settingsPageNavigationTop,
+                },
+              ),
+            ),
+            _row(
               l.settingsPageNavigation,
               _choice(
                 PageNavigationLayout.values,

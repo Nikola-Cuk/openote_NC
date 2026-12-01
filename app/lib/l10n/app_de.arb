@@ -408,6 +408,8 @@
   "settingsPageNavigationTop": "Tabs oben",
   "settingsPageNavigationLeft": "Seitenleiste links",
   "settingsPageNavigationRight": "Seitenleiste rechts",
+  "settingsSectionNavigation": "Abschnittsnavigation",
+  "settingsSectionNavigationMenu": "Menü",
   "settingsTheme": "Design",
   "settingsThemeDark": "Dunkel",
   "settingsThemeLight": "Hell",

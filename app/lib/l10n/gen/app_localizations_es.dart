@@ -1448,6 +1448,12 @@ class LEs extends L {
   String get settingsPageNavigationRight => 'Barra lateral derecha';
 
   @override
+  String get settingsSectionNavigation => 'Navegación de secciones';
+
+  @override
+  String get settingsSectionNavigationMenu => 'Menú';
+
+  @override
   String get settingsTheme => 'Tema';
 
   @override

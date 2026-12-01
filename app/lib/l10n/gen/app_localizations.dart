@@ -2429,6 +2429,18 @@ abstract class L {
   /// **'Right Sidebar'**
   String get settingsPageNavigationRight;
 
+  /// Appearance setting that chooses where notebook sections appear.
+  ///
+  /// In en, this message translates to:
+  /// **'Section navigation'**
+  String get settingsSectionNavigation;
+
+  /// Section navigation choice that opens a menu to pick a section.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu'**
+  String get settingsSectionNavigationMenu;
+
   /// Row label: light, dark, or follow the computer.
   ///
   /// In en, this message translates to:

@@ -408,6 +408,8 @@
   "settingsPageNavigationTop": "顶部标签页",
   "settingsPageNavigationLeft": "左侧边栏",
   "settingsPageNavigationRight": "右侧边栏",
+  "settingsSectionNavigation": "分区导航",
+  "settingsSectionNavigationMenu": "菜单",
   "settingsTheme": "主题",
   "settingsThemeDark": "深色",
   "settingsThemeLight": "浅色",

@@ -408,6 +408,8 @@
   "settingsPageNavigationTop": "Onglets en haut",
   "settingsPageNavigationLeft": "Barre latérale gauche",
   "settingsPageNavigationRight": "Barre latérale droite",
+  "settingsSectionNavigation": "Navigation des sections",
+  "settingsSectionNavigationMenu": "Menu",
   "settingsTheme": "Thème",
   "settingsThemeDark": "Sombre",
   "settingsThemeLight": "Clair",

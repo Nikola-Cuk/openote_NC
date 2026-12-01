@@ -1396,6 +1396,12 @@ class LZh extends L {
   String get settingsPageNavigationRight => '右侧边栏';
 
   @override
+  String get settingsSectionNavigation => '分区导航';
+
+  @override
+  String get settingsSectionNavigationMenu => '菜单';
+
+  @override
   String get settingsTheme => '主题';
 
   @override

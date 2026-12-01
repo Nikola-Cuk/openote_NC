@@ -601,8 +601,9 @@ class _BlockViewState extends State<BlockView> {
                                 'Text block unlocked. Click to lock.',
                                 () => app.setTextBlockLocked(b.id, locked: true), live),
                           if (primary) ...[
-                            _barButton(context, Icons.copy_all_outlined,
-                                'Duplicate (Ctrl+D)', () => app.duplicateBlock(b.id), live),
+                            _barButton(context, Icons.copy_outlined,
+                                'Copy',
+                                () => app.copyBlockContents(b.id), live),
                             _barButton(context, Icons.close, 'Delete (Del)',
                                 () => app.removeSelected(), live),
                           ],

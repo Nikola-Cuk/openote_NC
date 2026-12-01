@@ -408,6 +408,8 @@
   "settingsPageNavigationTop": "Pestañas superiores",
   "settingsPageNavigationLeft": "Barra lateral izquierda",
   "settingsPageNavigationRight": "Barra lateral derecha",
+  "settingsSectionNavigation": "Navegación de secciones",
+  "settingsSectionNavigationMenu": "Menú",
   "settingsTheme": "Tema",
   "settingsThemeDark": "Oscuro",
   "settingsThemeLight": "Claro",

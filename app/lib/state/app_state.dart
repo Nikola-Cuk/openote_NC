@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart'; // ThemeMode + widgets
 import 'package:path/path.dart' as p;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:super_clipboard/super_clipboard.dart'
     show Formats, SystemClipboard;
 
@@ -40,6 +41,7 @@ import '../onenote/graph_import.dart';
 import '../onenote/unfinished_import.dart';
 import '../onenote/graph_links.dart';
 import '../model/models.dart';
+import '../model/page_stats.dart' show visibleMarkdownText;
 import '../model/timeline.dart';
 import '../planner/reminders.dart';
 import '../model/table_conversion.dart';
@@ -83,6 +85,8 @@ import '../sync/sync_recorder.dart';
 enum Tool { select, text, pen, highlighter, eraser, lasso }
 
 enum PageNavigationLayout { topTabs, leftSidebar, rightSidebar }
+
+enum SectionNavigationLayout { menu, topTabs }
 
 /// How the eraser removes ink (INK-6).
 enum EraserMode {
@@ -4644,11 +4648,19 @@ class AppState extends ChangeNotifier
   double navPagesW = 168; // pages column, px
   bool navCollapsed = false; // the whole navigator as a 44px rail
   PageNavigationLayout pageNavigationLayout = PageNavigationLayout.topTabs;
+  SectionNavigationLayout sectionNavigationLayout = SectionNavigationLayout.menu;
 
   void setPageNavigationLayout(PageNavigationLayout layout) {
     if (pageNavigationLayout == layout) return;
     pageNavigationLayout = layout;
     _repo.setSetting('pageNavigationLayout', layout.name);
+    notifyListeners();
+  }
+
+  void setSectionNavigationLayout(SectionNavigationLayout layout) {
+    if (sectionNavigationLayout == layout) return;
+    sectionNavigationLayout = layout;
+    _repo.setSetting('sectionNavigationLayout', layout.name);
     notifyListeners();
   }
 
@@ -7569,16 +7581,54 @@ class AppState extends ChangeNotifier
 
   void copySelectedBlocks() {
     if (selectedIds.isEmpty) return;
-    _blockClipboard = jsonEncode([
-      for (final b in blocks.where((b) => selectedIds.contains(b.id)))
-        b.toJson()
-    ]);
+    _copyBlocks(blocks.where((b) => selectedIds.contains(b.id)).map((b) => b.toJson()));
+  }
+
+  void copyBlockContents(String id) {
+    final block = blockById(id);
+    if (block == null) return;
+    final editor = activeEditor;
+    // Snapshot the live field without ending the edit or changing the page.
+    final content = Map<String, dynamic>.of(block.content);
+    if (editor != null && identical(editor.block, block)) {
+      content[editor.contentKey] = editor.controller.text;
+    }
+    final copy = block.toJson()..['content'] = content;
+    final text = switch (block.type) {
+      BlockType.text => visibleMarkdownText(content['text'] as String? ?? ''),
+      BlockType.code => content['source'] as String?,
+      BlockType.math => content['latex'] as String?,
+      BlockType.table => content['cells'] is List
+          ? (content['cells'] as List).whereType<List>().map((row) =>
+                row.map((cell) => visibleMarkdownText(cell?.toString() ?? '')).join('\t')).join('\n')
+          : null,
+      BlockType.flashcard => [content['front'], content['back']]
+          .whereType<String>().map(visibleMarkdownText).join('\n\n'),
+      BlockType.embed => content['url'] as String?,
+      _ => null,
+    };
+    _copyBlocks([copy], systemText: text);
+  }
+
+  void _copyBlocks(Iterable<Map<String, dynamic>> copied, {String? systemText}) {
+    _blockClipboard = jsonEncode(copied.toList());
     _blockClipboardAt = DateTime.now().millisecondsSinceEpoch;
     // Kept as a Future rather than its value: Ctrl+X → Ctrl+V can land
     // before a clipboard read completes, and the paste decision awaits the
     // snapshot instead of racing it.
-    _systemTextWhenCopied = readSystemClipboardText();
+    _systemTextWhenCopied = systemText == null
+        ? readSystemClipboardText()
+        : _writeSystemClipboardText(systemText);
     notifyListeners();
+  }
+
+  Future<String?> _writeSystemClipboardText(String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      return text;
+    } catch (_) {
+      return readSystemClipboardText();
+    }
   }
 
   /// Should a canvas Ctrl+V paste OUR copied blocks instead of the plain
@@ -7896,6 +7946,9 @@ class AppState extends ChangeNotifier
     pageNavigationLayout = PageNavigationLayout.values.asNameMap()[
             _repo.getSetting('pageNavigationLayout')] ??
         PageNavigationLayout.topTabs;
+    sectionNavigationLayout = SectionNavigationLayout.values.asNameMap()[
+            _repo.getSetting('sectionNavigationLayout')] ??
+        SectionNavigationLayout.menu;
     final nsc = _repo.getSetting('navSectionsCollapsed');
     if (nsc is bool) navSectionsCollapsed = nsc;
     final lcl = _repo.getSetting('lastCodeLanguage');

@@ -44,8 +44,8 @@ void main() {
       expect(moved.attribution.created?.initials, 'NC');
       expect(moved.attribution.edited, isNull);
 
-      block.content['text'] = 'First occurrence of test token followed by '
-          'enough context to leave distinct snippets for the next occurrence of test token.';
+      block.content['text'] = 'First **occurrence** of {{#ab1234 {{=ffdd00 test}}}} **token** followed by '
+          'enough context to leave distinct snippets for the next occurrence of {{#12ab34 test\n token}}.';
       app.updateBlock(block);
       await app.flushSave();
       final authors = repo.readPage(active.id, page).blocks.single.attribution;
@@ -88,6 +88,9 @@ void main() {
           everyElement('Active > Section 1 > Untitled page'));
       expect(hits.first.subtitle, contains('First occurrence'));
       expect(hits.last.subtitle, contains('next occurrence'));
+      expect(hits.map((hit) => hit.subtitle), everyElement(contains('test token')));
+      expect(hits.map((hit) => hit.subtitle), everyElement(isNot(contains('{{'))));
+      expect(app.searchNotebook(active, 'ab1234'), isEmpty);
       await app.selectNotebook(active.id);
       app.protectNode(page, '12345', UnlockPolicy.session);
       await app.selectNotebook(other.id);

@@ -1455,6 +1455,12 @@ class LFr extends L {
   String get settingsPageNavigationRight => 'Barre latérale droite';
 
   @override
+  String get settingsSectionNavigation => 'Navigation des sections';
+
+  @override
+  String get settingsSectionNavigationMenu => 'Menu';
+
+  @override
   String get settingsTheme => 'Thème';
 
   @override

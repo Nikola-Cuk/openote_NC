@@ -247,4 +247,43 @@ void main() {
     await settle(tester);
     expect(sidebar, findsNothing);
   });
+
+  testWidgets('sections can use tabs and keep separate colours', (tester) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    await shell(tester);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    final first = app.activeSection!;
+    final second = app.importNode(app.notebookId!,
+        TreeNode(kind: NodeKind.section, title: 'Second section', position: 'b0'));
+    app.reloadNodes();
+    final tabs = find.byKey(const ValueKey('section-tabs'));
+    expect(tabs, findsNothing);
+    expect(find.byKey(const ValueKey('section-picker')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Colour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('green'));
+    await tester.pumpAndSettle();
+    expect(app.node(first.id)?.color, 'green');
+
+    app.setSectionNavigationLayout(SectionNavigationLayout.topTabs);
+    await settle(tester);
+    Finder tab(String title) => find.descendant(of: tabs, matching: find.text(title));
+    expect(tab(first.title), findsOneWidget);
+    expect(tab(second.title), findsOneWidget);
+    final secondTab = tab(second.title);
+    await tester.tapAt(tester.getCenter(secondTab), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('violet'));
+    await settle(tester);
+    final saved = {for (final node in repo.loadNodes(app.notebookId!)) node.id: node.color};
+    expect(saved[first.id], 'green');
+    expect(saved[second.id], 'violet');
+    expect(app.activeSectionId, first.id);
+    await tester.tap(secondTab);
+    await settle(tester);
+    expect(app.activeSectionId, second.id);
+    expect(repo.getSetting('sectionNavigationLayout'), 'topTabs');
+  });
 }
