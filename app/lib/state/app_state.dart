@@ -6579,8 +6579,8 @@ class AppState extends ChangeNotifier
     }
 
     // A source-mode selection can include both markers of a whole run.
-    final match = mdInlineRe.matchAsPrefix(selected);
-    final whole = match != null && match.end == selected.length
+    final match = mdInlineRe.firstMatch(selected);
+    final whole = match != null && match.start == 0 && match.end == selected.length
         ? classifyInline(match)
         : null;
     final wrapsSelection = whole?.kind == kind;
