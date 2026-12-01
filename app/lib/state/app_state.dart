@@ -5085,7 +5085,9 @@ class AppState extends ChangeNotifier
   Future<void> insertInFrame(Block host, Future<void> Function(Offset) insert) async {
     if (!canInsertIntoFrame(host)) return;
     final page = pageId!, notebook = notebookId!;
-    final existing = host.type == BlockType.frame ? host : blockById(host.frameId);
+    final frameId = host.frameId;
+    final existing = host.type == BlockType.frame
+        ? host : (frameId == null ? null : blockById(frameId));
     final frame = existing?.type == BlockType.frame ? existing : null;
     final members = frame == null ? [host] : frameMembers(frame).toList();
     final inside = members.isEmpty ? blockRect(host) :
@@ -5109,7 +5111,7 @@ class AppState extends ChangeNotifier
   void _finishFrameInsert(Block host, Block? frame, List<Block> added, Offset anchor) {
     final inserted = added.where((block) => identical(blockById(block.id), block)).toList();
     if (inserted.isEmpty) return;
-    final liveFrame = identical(blockById(frame?.id), frame) ? frame : null;
+    final liveFrame = frame != null && identical(blockById(frame.id), frame) ? frame : null;
     final holder = liveFrame ?? addBlock(Block(type: BlockType.frame,
         x: host.x - 12, y: host.y - 36, w: host.w + 24,
         content: {'label': 'Frame'}), recordUndo: false);
