@@ -1444,6 +1444,18 @@ class LIt extends L {
       'Salva questo quaderno su GitHub o in una cartella.';
 
   @override
+  String get settingsPageNavigation => 'Navigazione delle pagine';
+
+  @override
+  String get settingsPageNavigationTop => 'Schede in alto';
+
+  @override
+  String get settingsPageNavigationLeft => 'Barra laterale sinistra';
+
+  @override
+  String get settingsPageNavigationRight => 'Barra laterale destra';
+
+  @override
   String get settingsTheme => 'Tema';
 
   @override

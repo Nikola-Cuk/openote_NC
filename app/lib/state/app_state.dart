@@ -82,6 +82,8 @@ import '../sync/sync_recorder.dart';
 
 enum Tool { select, text, pen, highlighter, eraser, lasso }
 
+enum PageNavigationLayout { topTabs, leftSidebar, rightSidebar }
+
 /// How the eraser removes ink (INK-6).
 enum EraserMode {
   /// Rub points out; surviving runs split into new strokes. The precise mode.
@@ -4641,6 +4643,14 @@ class AppState extends ChangeNotifier
   double navSectionsW = 120; // sections column, px
   double navPagesW = 168; // pages column, px
   bool navCollapsed = false; // the whole navigator as a 44px rail
+  PageNavigationLayout pageNavigationLayout = PageNavigationLayout.topTabs;
+
+  void setPageNavigationLayout(PageNavigationLayout layout) {
+    if (pageNavigationLayout == layout) return;
+    pageNavigationLayout = layout;
+    _repo.setSetting('pageNavigationLayout', layout.name);
+    notifyListeners();
+  }
 
   /// **The sections column alone, folded away.**
   ///
@@ -6419,15 +6429,6 @@ class AppState extends ChangeNotifier
     return found;
   }
 
-  // Matches a whole wrapper as the entire selection: {{#hex inner}} for a
-  // colour, {{=hex inner}} for a highlight.
-  static final _wholeRunRe = {
-    for (final sigil in ['#', '='])
-      sigil: RegExp(
-          '^\\{\\{$sigil([0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?) (.*)\\}\\}\$',
-          dotAll: true)
-  };
-
   /// **Colour the selection**, or clear it back to the default with
   /// `'auto'`.
   ///
@@ -6478,7 +6479,7 @@ class AppState extends ChangeNotifier
   void _applyBraceRun(String hex,
       {required String sigil, required MdInline kind}) {
     final ae = activeEditor;
-    if (ae == null) return;
+    if (ae == null || ae.block.textLocked) return;
     // `{{#…}}` in a code cell is not a colour, it is somebody's source.
     // The same guard [wrapSelection] carries, for the same reason.
     if (ae.block.type != BlockType.text) {
@@ -6499,84 +6500,105 @@ class AppState extends ChangeNotifier
       return;
     }
 
-    // Re-colour, don't nest (user report): a selection that already IS a
-    // coloured run gets its colour replaced, never a second run inside it.
-    //
-    // **Found by descending**, through whatever other runs sit between the
-    // selection and the colour. `{{#c **word**}}` has bold markers in the
-    // way, and the old check — the colour's opener immediately before the
-    // selection — did not see that colour at all, so recolouring a bold red
-    // word wrapped a second colour inside the first. Found by descending through whatever other runs
-    // sit between the selection and the colour — `{{#c **word**}}` has bold
-    // markers in the way, and the old check, which looked only immediately
-    // before the selection, did not see the colour at all.
-    // Clearing is the same search with the markers taken away instead of
-    // rewritten, which is why it is a branch here rather than a command of
-    // its own: "no colour" has to find the run it is removing exactly as
-    // precisely as a recolour does.
-    final clearing = hex == 'auto';
-    final run = _colourRunFor(c, t, s, e, kind);
-    if (run != null) {
-      pushUndo();
-      if (clearing) {
-        final openLen = run.innerStart - run.open;
-        c.text = t
-            .replaceRange(run.innerEnd, run.end, '')
-            .replaceRange(run.open, run.innerStart, '');
-        c.selection =
-            TextSelection(baseOffset: s - openLen, extentOffset: e - openLen);
-      } else {
-        final newOpen = '{{$sigil$hex ';
-        c.text = t.replaceRange(run.open, run.innerStart, newOpen);
-        final shift = newOpen.length - (run.innerStart - run.open);
-        c.selection =
-            TextSelection(baseOffset: s + shift, extentOffset: e + shift);
+    // The edit and read renderers parse inline marks one source line at a
+    // time. Keep each pair of braces on one line and leave line breaks and
+    // structural Markdown prefixes in place.
+    final result = StringBuffer();
+    var copied = 0;
+    var selectionStart = s;
+    var selectionEnd = e;
+    var delta = 0;
+    for (final (from, to) in _braceSelectionLines(c, t, s, e)) {
+      final edit = _braceRunEdit(c, t, from, to, hex, sigil, kind);
+      if (edit == null) continue;
+      result.write(t.substring(copied, edit.start));
+      result.write(edit.text);
+      if (from == s) selectionStart = edit.start + delta + edit.innerStart;
+      delta += edit.text.length - (edit.end - edit.start);
+      selectionEnd = e + delta;
+      if (to == e) {
+        selectionEnd = edit.end + delta - (edit.text.length - edit.innerEnd);
       }
-      _commitActiveEditor();
-      notifyListeners();
-      return;
+      copied = edit.end;
     }
-
-    // Case B: the selection spans an ENTIRE wrapper — {{#oldhex inner}} —
-    // e.g. selecting the coloured word including its markers. Rewrite it.
-    final whole = _wholeRunRe[sigil]!.firstMatch(t.substring(s, e));
-    if (whole != null) {
+    if (copied > 0) {
+      result.write(t.substring(copied));
       pushUndo();
-      final inner = whole.group(2)!;
-      if (clearing) {
-        c.text = t.replaceRange(s, e, inner);
-        c.selection =
-            TextSelection(baseOffset: s, extentOffset: s + inner.length);
-      } else {
-        c.text = t.replaceRange(s, e, '{{$sigil$hex $inner}}');
-        final openLen = hex.length + 4; // '{{' + sigil + hex + ' '
-        c.selection = TextSelection(
-            baseOffset: s + openLen, extentOffset: s + openLen + inner.length);
-      }
+      final backwards = sel.baseOffset > sel.extentOffset;
+      c.value = c.value.copyWith(
+        text: result.toString(),
+        selection: TextSelection(
+          baseOffset: backwards ? selectionEnd : selectionStart,
+          extentOffset: backwards ? selectionStart : selectionEnd,
+          affinity: sel.affinity,
+          isDirectional: sel.isDirectional,
+        ),
+        composing: TextRange.empty,
+      );
       _commitActiveEditor();
-      notifyListeners();
-      return;
     }
-
-    // Case C: fresh selection — wrap it. Unless the request was to clear,
-    // in which case there is nothing here to clear and nothing to do.
-    if (clearing) {
-      notifyListeners();
-      return;
-    }
-    pushUndo();
-    final selText = t.substring(s, e);
-    c.text = t.replaceRange(s, e, '{{$sigil$hex $selText}}');
-    final openLen = hex.length + 4; // '{{' + sigil + hex + ' '
-    c.selection = TextSelection(
-        baseOffset: s + openLen, extentOffset: s + openLen + selText.length);
-    _commitActiveEditor();
     notifyListeners();
   }
 
+  static Iterable<(int, int)> _braceSelectionLines(
+      TextEditingController c, String text, int s, int e) sync* {
+    for (var start = s; start < e;) {
+      final lineEnd = lineEndOf(text, start);
+      final lineStart = lineStartOf(text, start);
+      final line = text.substring(lineStart, lineEnd);
+      final quoteBody = mdQuoteRe.firstMatch(line)?.group(1);
+      final prefix = mdHeadingRe.firstMatch(line)?.end ??
+          parseListLine(line)?.bodyStart ??
+          (quoteBody == null ? 0 : line.length - quoteBody.length);
+      final from = math.max(start, lineStart + prefix);
+      final to = math.min(e, lineEnd - (line.endsWith('\r') ? 1 : 0));
+      if (from < to && !mdDividerRe.hasMatch(line)) {
+        final (a, b) = _visible(c, from, to);
+        if (text.substring(a, b).trim().isNotEmpty) yield (a, b);
+      }
+      start = lineEnd + 1;
+    }
+  }
+
+  static ({int start, int end, String text, int innerStart, int innerEnd})?
+      _braceRunEdit(TextEditingController c, String text, int start, int end,
+          String hex, String sigil, MdInline kind) {
+    final selected = text.substring(start, end);
+    final run = _colourRunFor(c, text, start, end, kind);
+    if (run != null) {
+      final inner = text.substring(run.innerStart, run.innerEnd);
+      final open = hex == 'auto' ? '' : '{{$sigil$hex ';
+      final close = hex == 'auto' ? '' : '}}';
+      return (
+        start: run.open,
+        end: run.end,
+        text: '$open$inner$close',
+        innerStart: open.length + start - run.innerStart,
+        innerEnd: open.length + end - run.innerStart,
+      );
+    }
+
+    // A source-mode selection can include both markers of a whole run.
+    final match = mdInlineRe.matchAsPrefix(selected);
+    final whole = match != null && match.end == selected.length
+        ? classifyInline(match)
+        : null;
+    final wrapsSelection = whole?.kind == kind;
+    if (hex == 'auto' && !wrapsSelection) return null;
+    final inner = wrapsSelection ? whole!.inner : selected;
+    final open = hex == 'auto' ? '' : '{{$sigil$hex ';
+    final close = hex == 'auto' ? '' : '}}';
+    return (
+      start: start,
+      end: end,
+      text: '$open$inner$close',
+      innerStart: open.length,
+      innerEnd: open.length + inner.length,
+    );
+  }
+
   /// The colour the whole selection already carries, or null when it has
-  /// none — or when the selection spans more than one, which is what stops a
-  /// flick deciding on behalf of two.
+  /// none or spans different colours.
   String? get _selectionColor => _selectionRunHex(MdInline.colour);
 
   /// The highlight colour the whole selection carries, or null. What the
@@ -6593,10 +6615,15 @@ class AppState extends ChangeNotifier
     final t = c.text;
     final (s, e) = _visible(c, math.min(sel.baseOffset, sel.extentOffset),
         math.max(sel.baseOffset, sel.extentOffset));
-    final run = _colourRunFor(c, t, s, e, kind);
-    if (run == null) return null;
-    // '{{' + the sigil + the hex + ' '
-    return t.substring(run.open + 3, run.innerStart - 1);
+    String? colour;
+    for (final (from, to) in _braceSelectionLines(c, t, s, e)) {
+      final run = _colourRunFor(c, t, from, to, kind);
+      if (run == null) return null;
+      final hex = t.substring(run.open + 3, run.innerStart - 1);
+      if (colour != null && !_sameColour(colour, hex)) return null;
+      colour = hex;
+    }
+    return colour;
   }
 
   /// **Is the selection highlighted at all** — in a colour, or with the
@@ -7814,9 +7841,12 @@ class AppState extends ChangeNotifier
 
   // True while the in-page title field is focused (suppresses tool shortcuts).
   bool titleEditing = false;
-  void setTitleEditing(bool v) {
+  VoidCallback? _finishTitleEdit;
+
+  void setTitleEditing(bool v, {VoidCallback? finish, bool notify = true}) {
     titleEditing = v;
-    notifyListeners();
+    _finishTitleEdit = v ? finish : null;
+    if (notify) notifyListeners();
   }
 
   // Find (TEXT-7)
@@ -7863,6 +7893,9 @@ class AppState extends ChangeNotifier
     if (npw is num) navPagesW = npw.toDouble().clamp(140, 320);
     final nc = _repo.getSetting('navCollapsed');
     if (nc is bool) navCollapsed = nc;
+    pageNavigationLayout = PageNavigationLayout.values.asNameMap()[
+            _repo.getSetting('pageNavigationLayout')] ??
+        PageNavigationLayout.topTabs;
     final nsc = _repo.getSetting('navSectionsCollapsed');
     if (nsc is bool) navSectionsCollapsed = nsc;
     final lcl = _repo.getSetting('lastCodeLanguage');
@@ -8159,6 +8192,7 @@ class AppState extends ChangeNotifier
   }
 
   Future<void> selectNotebook(String id) async {
+    _finishTitleEdit?.call();
     _finishTextEditing();
     await flushSave();
     notebookId = id;
@@ -8649,6 +8683,7 @@ class AppState extends ChangeNotifier
   }
 
   Future<void> selectPage(String? id) async {
+    if (id != pageId) _finishTitleEdit?.call();
     _rememberView(); // keep your place when flicking between pages (§7a.5)
     _finishTextEditing();
     await flushSave();
@@ -9722,6 +9757,7 @@ class AppState extends ChangeNotifier
     sectionId ??= sectionOf(pageId) ??
         nodes.where((n) => n.kind == NodeKind.section).firstOrNull?.id;
     if (sectionId == null) return;
+    _finishTitleEdit?.call();
 
     final siblings = pagesOf(sectionId);
     final at = siblings.indexWhere((p) => p.id == pageId);
@@ -9922,13 +9958,13 @@ class AppState extends ChangeNotifier
     return copy.id;
   }
 
-  void renameNode(String id, String title) {
+  void renameNode(String id, String title, {bool notify = true}) {
     final n = node(id);
-    if (n == null) return; // deleted while a menu was open
+    if (n == null || n.title == title) return;
     n.title = title;
     _putNode(notebookId!, n);
     bumpNodes();
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 
   /// The colour tokens a section can be given, in picker order. `null` is the

@@ -64,6 +64,100 @@ List<Widget> _pageEntriesFor(AppState app, TreeNode section) {
   return range(0, pages.length);
 }
 
+/// The current section's page list beside the canvas.
+class PageSidebar extends StatelessWidget {
+  const PageSidebar({super.key, required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final section = app.activeSection;
+    if (section == null) return const SizedBox.shrink();
+    return SizedBox(
+      width: app.navPagesW.clamp(0.0, MediaQuery.sizeOf(context).width * .35),
+      child: Material(
+        color: context.surfaces.chrome,
+        child: _NavPaneKeys(
+          app: app,
+          child: _PageList(app: app, section: section),
+        ),
+      ),
+    );
+  }
+}
+
+class _PageList extends StatelessWidget {
+  const _PageList({required this.app, required this.section});
+
+  final AppState app;
+  final TreeNode section;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final color = _sectionColor(section.color, dark);
+    final pages = _pageEntriesFor(app, section);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 4, 2),
+          child: Row(
+            children: [
+              Container(
+                width: 3.5,
+                height: 14,
+                decoration: BoxDecoration(
+                    color: color, borderRadius: BorderRadius.circular(4)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  section.title.toUpperCase(),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: .6,
+                    color: dark
+                        ? OnoteColors.moon300
+                        : OnoteColors.graphite500,
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add, size: 16),
+                visualDensity: VisualDensity.compact,
+                tooltip: l.navNewPageIn(section.title),
+                onPressed: () => app.addPage(sectionId: section.id),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _DropAtEnd(
+            app: app,
+            kind: NodeKind.page,
+            child: pages.isEmpty
+                ? Center(
+                    child: Text(l.navNoPages,
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: context.surfaces.textSecondary)),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    children: pages,
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Detects a double-click WITHOUT a DoubleTap recognizer. An InkWell that
 /// binds `onDoubleTap` defers EVERY single tap by the double-tap window
 /// (~300 ms) while the gesture arena waits to see whether a second tap
@@ -334,7 +428,10 @@ class _SidebarState extends State<Sidebar> {
               ],
             ),
           ),
-          if (!app.navCollapsed && section != null) _pageTabs(context, section),
+          if (!app.navCollapsed &&
+              app.pageNavigationLayout == PageNavigationLayout.topTabs &&
+              section != null)
+            _pageTabs(context, section),
           const Divider(height: 1),
         ],
       ),
@@ -707,70 +804,7 @@ class _SidebarState extends State<Sidebar> {
             color: context.surfaces.chrome,
             child: app.navHome
                 ? _HomePane(app: app)
-                : _pagesZone(context, active),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _pagesZone(BuildContext context, TreeNode section) {
-    final l = L.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final color = _sectionColor(section.color, dark);
-    final pages = _pageEntriesFor(app, section);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 4, 2),
-          child: Row(
-            children: [
-              Container(
-                width: 3.5,
-                height: 14,
-                decoration: BoxDecoration(
-                    color: color, borderRadius: BorderRadius.circular(4)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  section.title.toUpperCase(),
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: .6,
-                    color: dark
-                        ? OnoteColors.moon300
-                        : OnoteColors.graphite500,
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.add, size: 16),
-                visualDensity: VisualDensity.compact,
-                tooltip: l.navNewPageIn(section.title),
-                onPressed: () => app.addPage(sectionId: section.id),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: _DropAtEnd(
-            app: app,
-            kind: NodeKind.page,
-            child: pages.isEmpty
-                ? Center(
-                    child: Text(l.navNoPages,
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: context.surfaces.textSecondary)),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    children: pages,
-                  ),
+                : _PageList(app: app, section: active),
           ),
         ),
       ],

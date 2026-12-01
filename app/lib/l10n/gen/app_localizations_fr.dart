@@ -1443,6 +1443,18 @@ class LFr extends L {
       'Sauvegardez ce carnet sur GitHub ou dans un dossier.';
 
   @override
+  String get settingsPageNavigation => 'Navigation des pages';
+
+  @override
+  String get settingsPageNavigationTop => 'Onglets en haut';
+
+  @override
+  String get settingsPageNavigationLeft => 'Barre latérale gauche';
+
+  @override
+  String get settingsPageNavigationRight => 'Barre latérale droite';
+
+  @override
   String get settingsTheme => 'Thème';
 
   @override

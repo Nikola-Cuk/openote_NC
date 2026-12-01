@@ -27,15 +27,20 @@ class _PageTitleViewState extends State<PageTitleView> {
   // commit during teardown targets the right page even if app.pageId has
   // already advanced to the next page (the widget is keyed by page id).
   String? _editingPageId;
+  String? _editingNotebookId;
+  String _initialText = '';
 
   TreeNode? get _page => widget.app.node(widget.app.pageId ?? '');
 
   /// Write the in-flight title back to the page it belongs to.
-  void _commitTo(String pageId) {
-    // page gone — nothing to rename
-    if (widget.app.node(pageId) == null) return;
+  void _saveDraft({bool notify = true}) {
+    final pageId = _editingPageId;
+    if (pageId == null || widget.app.notebookId != _editingNotebookId) return;
     final t = _controller.text.trim();
-    widget.app.renameNode(pageId, t.isEmpty ? 'Untitled page' : t);
+    // An untouched title field can outlive a rename in the section list.
+    if (t == _initialText.trim()) return;
+    widget.app.renameNode(pageId, t.isEmpty ? 'Untitled page' : t,
+        notify: notify);
   }
 
   @override
@@ -45,8 +50,8 @@ class _PageTitleViewState extends State<PageTitleView> {
     // without this the typed title would be lost — the same "commit on
     // transition, not focus" lesson as the F-3 body-text fix.
     if (_editing && _editingPageId != null) {
-      _commitTo(_editingPageId!);
-      widget.app.titleEditing = false; // clear without notify (disposing)
+      _saveDraft(notify: false);
+      widget.app.setTitleEditing(false, notify: false);
     }
     _controller.dispose();
     _focus.dispose();
@@ -55,9 +60,11 @@ class _PageTitleViewState extends State<PageTitleView> {
 
   void _startEdit() {
     final page = _page;
-    if (page == null) return;
+    if (page == null || _editing) return;
     _editingPageId = page.id;
-    _controller.text = page.title == 'Untitled page' ? '' : page.title;
+    _editingNotebookId = widget.app.notebookId;
+    _initialText = page.title == 'Untitled page' ? '' : page.title;
+    _controller.text = _initialText;
     // **Clicking the title is clicking out of whatever was being typed into.**
     // Leaving the paragraph as the editing block left its editor built, and
     // the standing keyboard claim an editor registers from `build` fires on
@@ -66,9 +73,10 @@ class _PageTitleViewState extends State<PageTitleView> {
     // not part of the page's content, and nothing on the page stays picked up
     // while you retitle it.
     widget.app.select(null);
-    widget.app.setTitleEditing(true);
+    widget.app.setTitleEditing(true, finish: _commit);
     setState(() => _editing = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_editing) return;
       // `claimKeyboard`, not a bare `requestFocus`: a paragraph's standing
       // claim runs later in this same frame and would take the keyboard
       // straight back, which is what made this take two clicks. The whole
@@ -80,7 +88,8 @@ class _PageTitleViewState extends State<PageTitleView> {
   }
 
   void _commit() {
-    _commitTo(_editingPageId ?? _page?.id ?? '');
+    if (!_editing) return;
+    _saveDraft();
     _editingPageId = null;
     widget.app.setTitleEditing(false);
     setState(() => _editing = false);
@@ -96,7 +105,7 @@ class _PageTitleViewState extends State<PageTitleView> {
     if (!_editing && widget.app.pendingTitleEdit == page.id) {
       widget.app.pendingTitleEdit = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _startEdit();
+        if (mounted && _page?.id == page.id) _startEdit();
       });
     }
 

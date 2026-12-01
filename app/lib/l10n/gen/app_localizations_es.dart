@@ -1436,6 +1436,18 @@ class LEs extends L {
       'Copia este cuaderno en GitHub o en una carpeta.';
 
   @override
+  String get settingsPageNavigation => 'Navegación de páginas';
+
+  @override
+  String get settingsPageNavigationTop => 'Pestañas superiores';
+
+  @override
+  String get settingsPageNavigationLeft => 'Barra lateral izquierda';
+
+  @override
+  String get settingsPageNavigationRight => 'Barra lateral derecha';
+
+  @override
   String get settingsTheme => 'Tema';
 
   @override

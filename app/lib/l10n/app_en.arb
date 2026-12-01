@@ -1942,6 +1942,10 @@
   "@settingsSyncHint": {
     "description": "Supporting line under settingsSync. GitHub is a product name."
   },
+  "settingsPageNavigation": "Page navigation",
+  "settingsPageNavigationTop": "Top Tabs",
+  "settingsPageNavigationLeft": "Left Sidebar",
+  "settingsPageNavigationRight": "Right Sidebar",
   "settingsTheme": "Theme",
   "@settingsTheme": {
     "description": "Row label: light, dark, or follow the computer."

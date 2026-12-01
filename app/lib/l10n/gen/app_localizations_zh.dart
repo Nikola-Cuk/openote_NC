@@ -1384,6 +1384,18 @@ class LZh extends L {
   String get settingsSyncHint => '将此笔记本备份到 GitHub 或文件夹。';
 
   @override
+  String get settingsPageNavigation => '页面导航';
+
+  @override
+  String get settingsPageNavigationTop => '顶部标签页';
+
+  @override
+  String get settingsPageNavigationLeft => '左侧边栏';
+
+  @override
+  String get settingsPageNavigationRight => '右侧边栏';
+
+  @override
   String get settingsTheme => '主题';
 
   @override

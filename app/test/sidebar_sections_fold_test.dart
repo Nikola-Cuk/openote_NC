@@ -9,9 +9,11 @@
 // navigator give the width back", because the extra space is the entire point.
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:openote/canvas/page_title_view.dart';
 import 'package:openote/l10n/l10n.dart';
 import 'package:openote/model/models.dart';
 import 'package:openote/state/app_state.dart';
@@ -168,5 +170,77 @@ void main() {
     expect(organizerTooltip('Show the section list'), findsOneWidget,
         reason: 'still a way back, with the sections column gone AND the '
             'pages pane replaced');
+  });
+
+  testWidgets('a page renamed in Section List keeps its title after New Page',
+      (tester) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    await shell(tester);
+    final section = app.activeSection!;
+    final newPage = organizerTooltip('New page in ${section.title}');
+    final organizer = find.byKey(const ValueKey('notebook-organizer'));
+    await tester.tap(newPage);
+    await tester.pumpAndSettle();
+    final renamedId = app.pageId!;
+    final untitled = find.descendant(
+        of: organizer, matching: find.text('Untitled page'));
+    await tester.tapAt(tester.getCenter(untitled), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    final renameField = find.descendant(
+        of: organizer, matching: find.byType(TextField));
+    await tester.enterText(renameField, 'Research notes');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    await tester.tap(newPage);
+    await tester.pumpAndSettle();
+    expect(app.pageId, isNot(renamedId));
+    expect(app.node(renamedId)?.title, 'Research notes');
+    expect(
+        repo.loadNodes(app.notebookId!).singleWhere((node) => node.id == renamedId).title,
+        'Research notes');
+    expect(find.descendant(of: organizer, matching: find.text('Research notes')),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('page navigation setting moves the page list and saves the choice',
+      (tester) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    await shell(tester);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    final sidebar = find.byKey(const ValueKey('page-sidebar'));
+    final page = find.byKey(const ValueKey('page-area'));
+    final title = find.byType(PageTitleView);
+    expect(sidebar, findsNothing);
+    expect(find.text('A page'), findsNWidgets(2));
+    final originalTitle = tester.state(title);
+
+    await tester.tap(find.byTooltip('Settings…'));
+    await tester.pumpAndSettle();
+    final choice = find.byType(DropdownButton<PageNavigationLayout>);
+    expect(tester.widget<DropdownButton<PageNavigationLayout>>(choice).value,
+        PageNavigationLayout.topTabs);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Left Sidebar').last);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(30, 120));
+    await settle(tester);
+    expect(tester.getRect(sidebar).right, lessThanOrEqualTo(tester.getRect(page).left));
+    expect(find.descendant(of: sidebar, matching: find.text('A page')), findsOneWidget);
+
+    app.setPageNavigationLayout(PageNavigationLayout.rightSidebar);
+    await settle(tester);
+    expect(tester.getRect(sidebar).left, greaterThanOrEqualTo(tester.getRect(page).right));
+    expect(tester.state(title), same(originalTitle));
+    expect(repo.getSetting('pageNavigationLayout'), 'rightSidebar');
+
+    app.toggleNavCollapsed();
+    await settle(tester);
+    expect(sidebar, findsNothing);
   });
 }

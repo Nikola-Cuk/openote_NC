@@ -319,6 +319,19 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   List<Widget> _page(_Group g, L l) => switch (g) {
         _Group.appearance => [
             _row(
+              l.settingsPageNavigation,
+              _choice(
+                PageNavigationLayout.values,
+                app.pageNavigationLayout,
+                (layout) => setState(() => app.setPageNavigationLayout(layout)),
+                (layout) => switch (layout) {
+                  PageNavigationLayout.topTabs => l.settingsPageNavigationTop,
+                  PageNavigationLayout.leftSidebar => l.settingsPageNavigationLeft,
+                  PageNavigationLayout.rightSidebar => l.settingsPageNavigationRight,
+                },
+              ),
+            ),
+            _row(
               l.settingsCanvasHeaderSize,
               _choice(CanvasHeaderSize.values, app.canvasHeaderSize,
                   (size) => setState(() => app.setCanvasHeaderSize(size)),

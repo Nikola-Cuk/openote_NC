@@ -1438,6 +1438,18 @@ class LPt extends L {
       'Faça backup deste caderno no GitHub ou numa pasta.';
 
   @override
+  String get settingsPageNavigation => 'Navegação de páginas';
+
+  @override
+  String get settingsPageNavigationTop => 'Abas superiores';
+
+  @override
+  String get settingsPageNavigationLeft => 'Barra lateral esquerda';
+
+  @override
+  String get settingsPageNavigationRight => 'Barra lateral direita';
+
+  @override
   String get settingsTheme => 'Tema';
 
   @override

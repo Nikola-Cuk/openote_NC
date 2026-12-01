@@ -1335,6 +1335,7 @@ class _AppShellState extends State<AppShell> {
   /// nothing the navigator displays has changed lets Flutter skip that subtree
   /// entirely (§7a.6 keystroke-to-paint budget).
   Widget? _navCache;
+  Widget? _pageSidebarCache;
   List<Object?>? _navKey;
 
   /// The navigator, built once and reused until something it shows changes.
@@ -1357,6 +1358,7 @@ class _AppShellState extends State<AppShell> {
       // else happens to invalidate the memo — a stale-not-broken failure that
       // passes a quick smoke test and fails in real use.
       app.navCollapsed,
+      app.pageNavigationLayout,
       app.navSectionsW,
       app.navPagesW,
       app.navHome,
@@ -1370,6 +1372,10 @@ class _AppShellState extends State<AppShell> {
       return cached;
     }
     _navKey = key;
+    _pageSidebarCache = PageSidebar(
+      key: const ValueKey('page-sidebar'),
+      app: app,
+    );
     return _navCache = Sidebar(app: app, top: true);
   }
 
@@ -1408,6 +1414,9 @@ class _AppShellState extends State<AppShell> {
       builder: (context, _) {
         final page = app.nodes.where((n) => n.id == app.pageId).firstOrNull;
         final panel = _openPanel(page);
+        final navigator = _navigator();
+        final layout = app.pageNavigationLayout;
+        final showPageSidebar = !app.navCollapsed && app.activeSection != null;
         return Scaffold(
           // A `Stack`, so a reminder floats OVER the page rather than pushing
           // it. An alert that reflowed the canvas would move the line you were
@@ -1422,13 +1431,17 @@ class _AppShellState extends State<AppShell> {
             Column(
               children: [
                 _regionWrap(_Region.toolbar, CommandBar(app: app)),
-                _regionWrap(_Region.sidebar, _navigator()),
+                _regionWrap(_Region.sidebar, navigator),
                 if (app.findOpen) _FindBar(app: app),
                 UnfinishedImportBar(app: app),
                 Expanded(
                   child: Row(
                     children: [
+                      if (showPageSidebar &&
+                          layout == PageNavigationLayout.leftSidebar)
+                        _pageSidebarCache!,
                       Expanded(
+                        key: const ValueKey('page-area'),
                         child: _regionWrap(
                           _Region.page,
                           page == null
@@ -1439,6 +1452,9 @@ class _AppShellState extends State<AppShell> {
                                       key: ValueKey(app.pageId), state: app)),
                         ),
                       ),
+                      if (showPageSidebar &&
+                          layout == PageNavigationLayout.rightSidebar)
+                        _pageSidebarCache!,
                       if (panel != null) ...[
                         const VerticalDivider(width: 1),
                         PanelEntryFocus(

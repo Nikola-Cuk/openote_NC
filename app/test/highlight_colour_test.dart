@@ -250,6 +250,38 @@ void main() {
       expect(c.text, 'c {{=7ae2f7 word}} d');
     });
 
+    test('colours and highlights a multiline selection one line at a time', () {
+      const source = 'before one\n\n- two\n# three after';
+      on(source, 'one\n\n- two\n# three', () {
+        app.applyTextColor('e53935');
+        app.applyHighlightColor('7ae2f7');
+      });
+      expect(c.text,
+          'before {{#e53935 {{=7ae2f7 one}}}}\n\n- {{#e53935 {{=7ae2f7 two}}}}\n'
+          '# {{#e53935 {{=7ae2f7 three}}}} after');
+      expect(app.selectionHighlight, '7ae2f7');
+      app.toggleHighlight();
+      expect(c.text,
+          'before {{#e53935 one}}\n\n- {{#e53935 two}}\n# {{#e53935 three}} after');
+      app.applyTextColor('auto');
+      expect(c.text, source);
+      expect(c.selection.textInside(c.text), 'one\n\n- two\n# three');
+    });
+
+    test('keeps CRLF and the direction of a backwards selection', () {
+      const source = 'one\r\ntwo';
+      c.text = source;
+      block.content['text'] = source;
+      c.selection = const TextSelection(baseOffset: 8, extentOffset: 0);
+      app.applyTextColor('e53935');
+      expect(c.text, '{{#e53935 one}}\r\n{{#e53935 two}}');
+      expect(c.selection.baseOffset, greaterThan(c.selection.extentOffset));
+      app.applyTextColor('auto');
+      expect(c.text, source);
+      expect(c.selection.baseOffset, 8);
+      expect(c.selection.extentOffset, 0);
+    });
+
     test('the selection reports its highlight colour', () {
       on('{{=7ae2f7 word}}', 'word', () {});
       expect(app.selectionHighlight, '7ae2f7');

@@ -1429,6 +1429,18 @@ class LEn extends L {
   String get settingsSyncHint => 'Back up this notebook to GitHub or a folder.';
 
   @override
+  String get settingsPageNavigation => 'Page navigation';
+
+  @override
+  String get settingsPageNavigationTop => 'Top Tabs';
+
+  @override
+  String get settingsPageNavigationLeft => 'Left Sidebar';
+
+  @override
+  String get settingsPageNavigationRight => 'Right Sidebar';
+
+  @override
   String get settingsTheme => 'Theme';
 
   @override

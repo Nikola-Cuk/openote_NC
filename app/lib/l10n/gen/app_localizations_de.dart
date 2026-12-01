@@ -1444,6 +1444,18 @@ class LDe extends L {
       'Dieses Notizbuch auf GitHub oder in einen Ordner sichern.';
 
   @override
+  String get settingsPageNavigation => 'Seitennavigation';
+
+  @override
+  String get settingsPageNavigationTop => 'Tabs oben';
+
+  @override
+  String get settingsPageNavigationLeft => 'Seitenleiste links';
+
+  @override
+  String get settingsPageNavigationRight => 'Seitenleiste rechts';
+
+  @override
   String get settingsTheme => 'Design';
 
   @override

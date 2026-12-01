@@ -2405,6 +2405,30 @@ abstract class L {
   /// **'Back up this notebook to GitHub or a folder.'**
   String get settingsSyncHint;
 
+  /// No description provided for @settingsPageNavigation.
+  ///
+  /// In en, this message translates to:
+  /// **'Page navigation'**
+  String get settingsPageNavigation;
+
+  /// No description provided for @settingsPageNavigationTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Top Tabs'**
+  String get settingsPageNavigationTop;
+
+  /// No description provided for @settingsPageNavigationLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left Sidebar'**
+  String get settingsPageNavigationLeft;
+
+  /// No description provided for @settingsPageNavigationRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right Sidebar'**
+  String get settingsPageNavigationRight;
+
   /// Row label: light, dark, or follow the computer.
   ///
   /// In en, this message translates to:
