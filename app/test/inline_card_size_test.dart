@@ -11,14 +11,17 @@
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openote/editor/flashcard_view.dart';
+import 'package:openote/editor/text_block_view.dart';
 import 'package:openote/l10n/l10n.dart';
 import 'package:openote/model/models.dart';
 import 'package:openote/state/app_state.dart';
 import 'package:openote/store/repository.dart';
+import 'package:openote/study/flashcards.dart';
 import 'package:openote/theme/onote_theme.dart';
 import 'package:openote/ui/app_shell.dart';
 
@@ -190,5 +193,44 @@ void main() {
     app.cancelPendingSave();
     expect(find.text('ANSWER'), findsOneWidget, reason: 'precondition: flipped');
     expect(cardSize(t), front);
+  });
+
+  testWidgets('the editor menu adds a titled card inside the existing box', (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    final b = await pumpCard(t);
+    await openBox(t, b);
+    final editor = t.state<EditableTextState>(find.descendant(
+        of: find.byType(TextBlockView), matching: find.byType(EditableText)));
+    final render = editor.renderEditable;
+    final position = TextPosition(offset: editor.widget.controller.text.length);
+    final point = render.localToGlobal(render.getLocalRectForCaret(position).center);
+    await t.tapAt(point + const Offset(8, 0), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add flashcard'));
+    await t.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    Finder field(String label) => find.descendant(
+        of: dialog, matching: find.byWidgetPredicate(
+            (widget) => widget is TextField && widget.decoration?.labelText == label));
+    await t.enterText(field('Question title'), 'Command');
+    await t.enterText(field('Question'), 'What does f[x] return?');
+    await t.enterText(field('Answer title'), 'Output');
+    await t.enterText(field('Answer'), 'f(x)');
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    expect(app.blocks.map((block) => block.id), [b.id]);
+    expect(find.byType(FlipCard), findsNWidgets(2));
+    expect(find.text('Command'), findsOneWidget);
+    await closeBox(t);
+    expect(find.text('Command'), findsOneWidget);
+    await t.runAsync(app.flushSave);
+    final saved = repo.readPage(app.notebookId!, app.pageId!).blocks.single;
+    final cards = (saved.content['text'] as String).split('\n')
+        .map(inlineCardAtLine).whereType<CardFaces>().toList();
+    expect(cards, hasLength(2));
+    expect(cards.last.front, 'What does f[x] return?');
+    expect(cards.last.back, 'f(x)');
+    expect(cards.last.frontTitle, 'Command');
+    expect(cards.last.backTitle, 'Output');
   });
 }

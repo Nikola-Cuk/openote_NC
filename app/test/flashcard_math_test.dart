@@ -67,7 +67,7 @@ void main() {
           back: r'$E_k = \frac{1}{2}mv^2$');
       expect(find.byType(OnoteMath), findsNothing,
           reason: 'the plain question side has no equation to draw');
-      await t.tap(find.byType(FlipCard));
+      await t.tap(find.text('Reveal'));
       await t.pumpAndSettle();
       expect(find.byType(OnoteMath), findsOneWidget,
           reason: 'the answer side is where the maths usually lives');
@@ -81,7 +81,7 @@ void main() {
           reason: 'exact-text lookups must keep working — the words are the '
               'whole face, and the block tests find them this way');
       expect(find.byType(OnoteMath), findsNothing);
-      await t.tap(find.byType(FlipCard));
+      await t.tap(find.text('Reveal'));
       await t.pumpAndSettle();
       expect(find.text('Paris'), findsOneWidget);
     });

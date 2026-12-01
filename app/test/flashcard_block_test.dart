@@ -13,6 +13,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openote/canvas/block_view.dart';
@@ -154,30 +155,29 @@ prose in between
 
       const line = '?[Old Q](Old A)';
       final at = c.text.indexOf(line);
-      c.replaceCardLine(at, at + line.length, line, 'New Q', 'New A');
+      c.replaceCardLine(at, at + line.length, line,
+          const CardFaces(front: 'New Q', back: 'New A'));
 
       expect(c.text, 'before\n?[New Q](New A)\nafter');
       expect(told, 1, reason: 'a programmatic edit must tell the host once');
     });
 
     test('brackets typed into a card do not break the line', () {
-      // The delimiters are what make the line a card, so they cannot survive
-      // inside it. Losing a bracket beats losing the card.
       final c = LiveMarkdownController(text: '?[a](b)', dark: false);
       addTearDown(c.dispose);
-      c.replaceCardLine(0, 7, '?[a](b)', 'f(x) [sic]', 'y = f(x)');
-      expect(inlineCardRe.hasMatch(c.text), isTrue,
-          reason: 'still a card: \${c.text}');
-      final m = inlineCardRe.firstMatch(c.text)!;
-      expect(m.group(1), 'f x sic');
-      expect(m.group(2), 'y = f x');
+      c.replaceCardLine(0, 7, '?[a](b)',
+          const CardFaces(front: 'f(x) [sic]', back: 'y = f(x)\nNext line'));
+      final faces = inlineCardAtLine(c.text)!;
+      expect(faces.front, 'f(x) [sic]');
+      expect(faces.back, 'y = f(x)\nNext line');
+      expect(c.text.split('\n'), hasLength(1));
     });
 
     test('a stale edit is dropped rather than applied to other text', () {
       final c = LiveMarkdownController(text: '?[a](b)', dark: false);
       addTearDown(c.dispose);
       c.text = 'entirely different';
-      c.replaceCardLine(0, 7, '?[a](b)', 'x', 'y');
+      c.replaceCardLine(0, 7, '?[a](b)', const CardFaces(front: 'x', back: 'y'));
       expect(c.text, 'entirely different');
     });
 
@@ -258,15 +258,33 @@ prose in between
       expect(find.text('QUESTION'), findsOneWidget);
     });
 
-    testWidgets('tapping it turns it over', (t) async {
+    testWidgets('face text copies its value and Reveal and Go back flip', (t) async {
       if (!haveSqlite) return markTestSkipped('sqlite unavailable');
-      await show(t, card());
+      String? copied;
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final b = card()
+        ..content['frontTitle'] = 'Prompt'
+        ..content['backTitle'] = 'Solution';
+      await show(t, b);
       await t.tap(find.text('Capital of France?'));
       await t.pumpAndSettle();
+      expect(copied, 'Capital of France?');
+      expect(find.text('Prompt'), findsOneWidget);
+      expect(find.text('Paris'), findsNothing);
+      await t.tap(find.text('Reveal'));
+      await t.pumpAndSettle();
       expect(find.text('Paris'), findsOneWidget);
-      expect(find.text('ANSWER'), findsOneWidget);
-      // And back again — it is a card, not a one-way reveal.
+      expect(find.text('Solution'), findsOneWidget);
       await t.tap(find.text('Paris'));
+      await t.pumpAndSettle();
+      expect(copied, 'Paris');
+      expect(find.text('Solution'), findsOneWidget);
+      await t.tap(find.text('Go back'));
       await t.pumpAndSettle();
       expect(find.text('Capital of France?'), findsOneWidget);
     });
@@ -277,7 +295,7 @@ prose in between
       // actually rotating.
       if (!haveSqlite) return markTestSkipped('sqlite unavailable');
       await show(t, card());
-      await t.tap(find.text('Capital of France?'));
+      await t.tap(find.text('Reveal'));
       // Two pumps: the first starts the ticker (its epoch is its first tick),
       // the second advances into the flip. One pump alone leaves elapsed at
       // zero and the card still square on.
@@ -296,7 +314,7 @@ prose in between
       // unused, which is the whole complaint this replaces.
       if (!haveSqlite) return markTestSkipped('sqlite unavailable');
       await show(t, card(front: '', back: ''));
-      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.byType(TextField), findsNWidgets(4));
       expect(find.text('Done'), findsOneWidget);
     });
 
@@ -305,8 +323,8 @@ prose in between
       if (!haveSqlite) return markTestSkipped('sqlite unavailable');
       final b = card(front: '', back: '');
       await show(t, b);
-      await t.enterText(find.byType(TextField).first, 'What is 7 x 8?');
-      await t.enterText(find.byType(TextField).last, '56');
+      await t.enterText(find.byKey(const ValueKey('flashcard-question')), 'What is 7 x 8?');
+      await t.enterText(find.byKey(const ValueKey('flashcard-answer')), '56');
       await t.ensureVisible(find.text('Done'));
       await t.pumpAndSettle();
       await t.tap(find.text('Done'));
@@ -335,7 +353,7 @@ prose in between
       await show(t, b);
       await t.tap(find.byIcon(Icons.edit_outlined));
       await t.pumpAndSettle();
-      await t.enterText(find.byType(TextField).first, 'Capital of Japan?');
+      await t.enterText(find.byKey(const ValueKey('flashcard-question')), 'Capital of Japan?');
       await t.ensureVisible(find.text('Done'));
       await t.pumpAndSettle();
       await t.tap(find.text('Done'));

@@ -13,7 +13,7 @@ import '../model/inline_atom.dart';
 import 'inline_atom_view.dart';
 import 'inline_math_editor.dart';
 import '../theme/onote_theme.dart';
-import '../study/flashcards.dart' show inlineCardRe;
+import '../study/flashcards.dart' show CardFaces, inlineCardAtLine;
 import '../theme/tokens.dart';
 import 'flashcard_view.dart';
 
@@ -245,19 +245,10 @@ class LiveMarkdownController extends TextEditingController {
   /// it still holds the line we started from — an edit that quietly lands on
   /// the wrong text would be a corruption.
   void replaceCardLine(
-      int lineStart, int lineEnd, String was, String front, String back) {
+      int lineStart, int lineEnd, String was, CardFaces card) {
     if (lineStart < 0 || lineEnd > text.length || lineStart > lineEnd) return;
     if (text.substring(lineStart, lineEnd) != was) return;
-    // The delimiters are what make the line a card, so they cannot appear
-    // inside it. Stripping beats refusing: the user typed a bracket, not a
-    // syntax error, and losing one character is better than losing the card.
-    String clean(String v) => v
-        .replaceAll(RegExp(r'[\[\]()\r\n]'), ' ')
-        // Collapse the gaps the stripping leaves, or `f(x) [sic]` comes back
-        // as `f x   sic` — technically intact and visibly mangled.
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    final next = '?[${clean(front)}](${clean(back)})';
+    final next = card.toInlineSource();
     if (next == was) return;
 
     final delta = next.length - was.length;
@@ -399,7 +390,7 @@ class LiveMarkdownController extends TextEditingController {
     if (line.isEmpty) return;
     // Whole-line constructs are drawn as one object with the rest of the
     // source trailing hidden; they have no inline runs of their own.
-    if (inlineCardRe.hasMatch(line)) return;
+    if (inlineCardAtLine(line) != null) return;
     final imgLine = _imageLineRe.firstMatch(line);
     if (imgLine != null && !_isAtomRef(imgLine.group(3)!)) return;
     var from = 0;
@@ -576,9 +567,8 @@ class LiveMarkdownController extends TextEditingController {
       if (img != null && !_isAtomRef(img.group(3)!)) {
         out.add((start: pos + img.start, end: pos + img.end));
       } else {
-        final card = inlineCardRe.firstMatch(line);
-        if (card != null) {
-          out.add((start: pos + card.start, end: pos + card.end));
+        if (inlineCardAtLine(line) != null) {
+          out.add((start: pos, end: pos + line.length));
         }
       }
       pos += line.length + 1;
@@ -1558,7 +1548,7 @@ class LiveMarkdownController extends TextEditingController {
     // moves. See the long note on the image branch; it is the same trick and
     // the same invariant.
     if (line.isNotEmpty) {
-      final card = inlineCardRe.firstMatch(line);
+      final card = inlineCardAtLine(line);
       if (card != null) {
         out.add(_SourceSpan(
           source: line.substring(0, 1),
@@ -1572,11 +1562,10 @@ class LiveMarkdownController extends TextEditingController {
               () => _InlineCard(
                     key: ValueKey('card@$lineStart'),
                     width: inlineCardWidth(layoutWidth),
-                    front: card.group(1) ?? '',
-                    back: card.group(2) ?? '',
+                    card: card,
                     selected: onLine,
-                    onEdit: (f, b) => replaceCardLine(
-                        lineStart, lineStart + line.length, line, f, b),
+                    onEdit: (edited) => replaceCardLine(
+                        lineStart, lineStart + line.length, line, edited),
                   )),
         ));
         out.add(TextSpan(text: line.substring(1), style: _hidden(base)));
@@ -2039,8 +2028,7 @@ class _InlineCard extends StatelessWidget {
   const _InlineCard({
     super.key,
     required this.width,
-    required this.front,
-    required this.back,
+    required this.card,
     required this.selected,
     required this.onEdit,
   });
@@ -2048,12 +2036,11 @@ class _InlineCard extends StatelessWidget {
   /// From [inlineCardWidth] — the field's own width, so the card is exactly
   /// as wide here as it is in the reading view.
   final double width;
-  final String front;
-  final String back;
+  final CardFaces card;
   final bool selected;
 
   /// Write a new front and back back into the source line.
-  final void Function(String front, String back) onEdit;
+  final ValueChanged<CardFaces> onEdit;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -2070,8 +2057,10 @@ class _InlineCard extends StatelessWidget {
                       color: OnoteColors.brass400.withValues(alpha: .85)))
               : null,
           child: FlipCard(
-            front: front,
-            back: back,
+            front: card.front,
+            back: card.back,
+            frontTitle: card.frontTitle,
+            backTitle: card.backTitle,
             compact: true,
             trailing: Builder(
               builder: (ctx) => IconButton(
@@ -2082,8 +2071,8 @@ class _InlineCard extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                 onPressed: () async {
-                  final r = await editCardDialog(ctx, front, back);
-                  if (r != null) onEdit(r.front, r.back);
+                  final edited = await editCardDialog(ctx, card: card);
+                  if (edited != null && ctx.mounted) onEdit(edited);
                 },
               ),
             ),
@@ -2543,7 +2532,7 @@ LinkSite linkSiteAt(String text, TextSelection sel) {
   final line = t.substring(lineStart, lineEnd);
 
   // A line that IS an object — a picture, a card — has no prose to link.
-  if (inlineCardRe.hasMatch(line)) return const LinkSite.no(LinkBlocked.object);
+  if (inlineCardAtLine(line) != null) return const LinkSite.no(LinkBlocked.object);
   final img = LiveMarkdownController._imageLineRe.firstMatch(line);
   if (img != null) return const LinkSite.no(LinkBlocked.object);
 

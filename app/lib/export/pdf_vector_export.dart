@@ -43,6 +43,7 @@ import '../model/models.dart';
 import '../model/timeline.dart';
 import '../model/inline_atom.dart';
 import '../state/app_state.dart';
+import '../study/flashcards.dart' show CardFaces, inlineCardAtLine;
 import 'md_common.dart';
 import 'pdf_export.dart' show buildPageRasterPdf;
 import 'widget_raster.dart';
@@ -299,7 +300,7 @@ List<String> debugFlowKinds(AppState app, Block b) {
       out.add('image');
       continue;
     }
-    if (_cardLineRe.hasMatch(line)) {
+    if (inlineCardAtLine(line) != null) {
       if (pendingText) {
         out.add('text');
         pendingText = false;
@@ -563,10 +564,10 @@ pw.Widget? _mixedFlow(AppState app, Block b,
       // No bytes: fall through and let the reference print as text, so the
       // reader can see something is missing rather than nothing at all.
     }
-    final card = _cardLineRe.firstMatch(line);
+    final card = inlineCardAtLine(line);
     if (card != null) {
       flushRun();
-      children.add(_cardWidget(card.group(1) ?? '', card.group(2) ?? ''));
+      children.add(_cardWidget(card));
       continue;
     }
     run.add(line);
@@ -581,7 +582,6 @@ pw.Widget? _mixedFlow(AppState app, Block b,
 /// (`md_render._reImage`, `live_markdown_controller._imageLineRe`).
 final _imageLineRe =
     RegExp(r'^\s*!\[[^\]]*\]\(([^)\s]+)(?:\s+=(\d+)x(\d+))?\)\s*$');
-final _cardLineRe = RegExp(r'^\s*\?\[([^\]]*)\]\(([^)]*)\)\s*$');
 
 /// Paint every equation on the page, once, off screen.
 ///
@@ -783,7 +783,7 @@ pw.Widget? _mathWidget(Block b, Uint8List? png) {
 
 /// A flashcard, printed as both sides. On paper there is nothing to flip, and
 /// a question with its answer withheld is not something anyone can revise from.
-pw.Widget _cardWidget(String front, String back) => pw.Container(
+pw.Widget _cardWidget(CardFaces card) => pw.Container(
       margin: const pw.EdgeInsets.symmetric(vertical: 3),
       padding: const pw.EdgeInsets.all(6),
       decoration: pw.BoxDecoration(
@@ -793,10 +793,14 @@ pw.Widget _cardWidget(String front, String back) => pw.Container(
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text(_stripInline(front),
+          if (card.frontTitle.isNotEmpty) pw.Text(card.frontTitle,
+              style: const pw.TextStyle(fontSize: 8)),
+          pw.Text(_stripInline(card.front),
               style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 2),
-          pw.Text(_stripInline(back),
+          if (card.backTitle.isNotEmpty) pw.Text(card.backTitle,
+              style: const pw.TextStyle(fontSize: 8)),
+          pw.Text(_stripInline(card.back),
               style: const pw.TextStyle(fontSize: 9)),
         ],
       ),

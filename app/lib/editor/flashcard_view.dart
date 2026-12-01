@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../markdown/md_render.dart';
+import '../study/flashcards.dart' show CardFaces;
 import '../theme/onote_theme.dart';
 import '../theme/tokens.dart';
 import 'wrap_selection.dart';
@@ -67,12 +68,16 @@ class FlipCard extends StatefulWidget {
     super.key,
     required this.front,
     required this.back,
+    this.frontTitle = '',
+    this.backTitle = '',
     this.trailing,
     this.compact = false,
   });
 
   final String front;
   final String back;
+  final String frontTitle;
+  final String backTitle;
 
   /// An extra control on the face — the block form puts its edit button here.
   /// In flow there is nothing: you edit the card by editing the line.
@@ -143,6 +148,7 @@ class _FlipCardState extends State<FlipCard>
 
   Widget _face(bool dark, {required bool back}) {
     final text = back ? widget.back : widget.front;
+    final title = back ? widget.backTitle : widget.frontTitle;
     final accent = back ? OnoteColors.ink300 : OnoteColors.brass400;
     final pad = widget.compact ? OnoteSpace.x4 : OnoteSpace.x6;
     return Container(
@@ -188,7 +194,7 @@ class _FlipCardState extends State<FlipCard>
                     Row(
                       children: [
                         Flexible(
-                          child: Text(back ? 'ANSWER' : 'QUESTION',
+                          child: Text(title.isEmpty ? (back ? 'ANSWER' : 'QUESTION') : title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style:
@@ -201,7 +207,15 @@ class _FlipCardState extends State<FlipCard>
                     const SizedBox(height: OnoteSpace.x3),
                     Flexible(
                       child: SingleChildScrollView(
-                        child: _faceText(text, back: back, dark: dark),
+                        child: text.trim().isEmpty
+                            ? _faceText(text, back: back, dark: dark)
+                            : InkWell(
+                                onTap: () => Clipboard.setData(ClipboardData(text: text)),
+                                child: Tooltip(
+                                  message: back ? 'Copy answer' : 'Copy question',
+                                  child: _faceText(text, back: back, dark: dark),
+                                ),
+                              ),
                       ),
                     ),
                     const SizedBox(height: OnoteSpace.x3),
@@ -258,35 +272,38 @@ class _FlipCardState extends State<FlipCard>
 /// fields in there means two editors competing for focus and a caret that
 /// belongs to neither. The block form can afford inline fields because it is a
 /// block; this one cannot.
-Future<({String front, String back})?> editCardDialog(
-        BuildContext context, String front, String back) =>
-    showOnoteDialog<({String front, String back})>(
+Future<CardFaces?> editCardDialog(BuildContext context, {CardFaces? card}) =>
+    showOnoteDialog<CardFaces>(
       context: context,
-      builder: (_) => _EditCardDialog(front: front, back: back),
+      builder: (_) => _EditCardDialog(card: card),
     );
 
 class _EditCardDialog extends StatefulWidget {
-  const _EditCardDialog({required this.front, required this.back});
-  final String front;
-  final String back;
+  const _EditCardDialog({this.card});
+  final CardFaces? card;
 
   @override
   State<_EditCardDialog> createState() => _EditCardDialogState();
 }
 
 class _EditCardDialogState extends State<_EditCardDialog> {
-  late final _front = TextEditingController(text: widget.front);
-  late final _back = TextEditingController(text: widget.back);
+  late final _front = TextEditingController(text: widget.card?.front);
+  late final _back = TextEditingController(text: widget.card?.back);
+  late final _frontTitle = TextEditingController(text: widget.card?.frontTitle);
+  late final _backTitle = TextEditingController(text: widget.card?.backTitle);
 
   @override
   void dispose() {
     _front.dispose();
     _back.dispose();
+    _frontTitle.dispose();
+    _backTitle.dispose();
     super.dispose();
   }
 
   void _submit() =>
-      Navigator.of(context).pop((front: _front.text, back: _back.text));
+      Navigator.of(context).pop(CardFaces(front: _front.text, back: _back.text,
+          frontTitle: _frontTitle.text.trim(), backTitle: _backTitle.text.trim()));
 
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
@@ -307,16 +324,17 @@ class _EditCardDialogState extends State<_EditCardDialog> {
       );
 
   Widget _body(BuildContext context) => AlertDialog(
-        title: const Text('Edit card'),
+        title: Text(widget.card == null ? 'Add flashcard' : 'Edit card'),
+        scrollable: true,
         content: SizedBox(
           width: 420,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('QUESTION',
-                  style:
-                      OnoteType.overline.copyWith(color: OnoteColors.brass400)),
+              TextField(controller: _frontTitle, textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(isDense: true,
+                      labelText: 'Question title', hintText: 'Question')),
               const SizedBox(height: OnoteSpace.x2),
               TextField(
                 controller: _front,
@@ -328,12 +346,13 @@ class _EditCardDialogState extends State<_EditCardDialog> {
                       pairs: WrapSelectionFormatter.bracketPairs,
                       autoCloseFences: false)
                 ],
-                decoration: const InputDecoration(isDense: true),
+                decoration: const InputDecoration(isDense: true, labelText: 'Question'),
                 textInputAction: TextInputAction.next,
               ),
               const SizedBox(height: OnoteSpace.x5),
-              Text('ANSWER',
-                  style: OnoteType.overline.copyWith(color: OnoteColors.ink300)),
+              TextField(controller: _backTitle, textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(isDense: true,
+                      labelText: 'Answer title', hintText: 'Answer')),
               const SizedBox(height: OnoteSpace.x2),
               TextField(
                 controller: _back,
@@ -344,7 +363,7 @@ class _EditCardDialogState extends State<_EditCardDialog> {
                       pairs: WrapSelectionFormatter.bracketPairs,
                       autoCloseFences: false)
                 ],
-                decoration: const InputDecoration(isDense: true),
+                decoration: const InputDecoration(isDense: true, labelText: 'Answer'),
               ),
             ],
           ),

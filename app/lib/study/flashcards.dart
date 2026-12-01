@@ -24,6 +24,8 @@
 /// separate authoring surface away from the notes.
 library;
 
+import 'dart:convert';
+
 import '../model/models.dart';
 import '../model/tags.dart';
 
@@ -93,7 +95,55 @@ String plainify(String s) {
 /// links are `[[…]]`, and the inline alternation has no branch that can begin
 /// here. A build that has never heard of it shows the literal text — ugly, but
 /// lossless, which is the promise that matters.
-final RegExp inlineCardRe = RegExp(r'^\s*\?\[([^\]]*)\]\(([^)]*)\)\s*$');
+final RegExp inlineCardRe = RegExp(
+    r'^\s*\?(?:\[([^\]]*)\]\(([^)]*)\)|\[card\]\{(\[.*\])\})\s*$');
+
+class CardFaces {
+  const CardFaces({
+    required this.front,
+    required this.back,
+    this.frontTitle = '',
+    this.backTitle = '',
+  });
+
+  final String front;
+  final String back;
+  final String frontTitle;
+  final String backTitle;
+
+  String toInlineSource() {
+    if (frontTitle.isEmpty && backTitle.isEmpty &&
+        !_frontDelimiter.hasMatch(front) && !_backDelimiter.hasMatch(back)) {
+      return '?[$front]($back)';
+    }
+    // JSON keeps titles and literal brackets, parentheses, and line breaks
+    // in a single source line, so line-based scheduling still works.
+    return '?[card]{${jsonEncode([front, back, frontTitle, backTitle])}}';
+  }
+
+  static final _frontDelimiter = RegExp(r'[\]\r\n]');
+  static final _backDelimiter = RegExp(r'[)\r\n]');
+}
+
+CardFaces? inlineCardAtLine(String line) {
+  if (!line.contains('?[')) return null;
+  final match = inlineCardRe.firstMatch(line);
+  if (match == null) return null;
+  final encoded = match.group(3);
+  if (encoded == null) {
+    return CardFaces(front: match.group(1)!, back: match.group(2)!);
+  }
+  try {
+    final fields = jsonDecode(encoded);
+    if (fields is List && fields.length == 4 && fields.every((v) => v is String)) {
+      return CardFaces(front: fields[0] as String, back: fields[1] as String,
+          frontTitle: fields[2] as String, backTitle: fields[3] as String);
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
+}
 
 /// The separators a definition line may use, most explicit first.
 final _definitionSplits = [
@@ -155,10 +205,10 @@ List<Flashcard> cardsFromBlock(
   // Cards written directly into the prose, scanned independently of the tags:
   // writing `?[…](…)` IS the marking, so no tag is involved.
   for (var i = 0; i < lines.length; i++) {
-    final m = inlineCardRe.firstMatch(lines[i]);
-    if (m == null) continue;
-    final front = plainify(m.group(1) ?? '');
-    final back = plainify(m.group(2) ?? '');
+    final card = inlineCardAtLine(lines[i]);
+    if (card == null) continue;
+    final front = plainify(card.front);
+    final back = plainify(card.back);
     // Half a card teaches nothing and cannot be graded honestly — and a card
     // is half-written for exactly as long as it takes to type the other side.
     if (front.isEmpty || back.isEmpty) continue;

@@ -15,6 +15,7 @@
 library;
 
 import '../markdown/md_syntax.dart';
+import '../study/flashcards.dart' show inlineCardAtLine;
 import 'inline_atom.dart';
 import 'models.dart';
 import 'timeline.dart';
@@ -252,7 +253,13 @@ final RegExp _space = RegExp(r'\s');
 String plainTextOf(String markdown) {
   final out = StringBuffer();
   for (final line in markdown.split('\n')) {
-    out.writeln(_inlineText(_stripLineMarkers(line)));
+    final card = inlineCardAtLine(line);
+    if (card == null) {
+      out.writeln(_inlineText(_stripLineMarkers(line)));
+    } else {
+      out.writeln(_inlineText(card.front));
+      out.writeln(_inlineText(card.back));
+    }
   }
   return out.toString();
 }
@@ -267,8 +274,16 @@ String visibleMarkdownText(String markdown) {
           return inner.contains('\n') ? inner : match[0]!;
         })
       : markdown;
-  return repaired.split('\n').map((line) =>
-      _inlineText(_stripLineMarkers(line), preserveContent: true)).join('\n');
+  return repaired.split('\n').map((line) {
+    final card = inlineCardAtLine(line);
+    if (card != null) {
+      return [card.frontTitle, card.front, card.backTitle, card.back]
+          .where((part) => part.isNotEmpty)
+          .map((part) => _inlineText(part, preserveContent: true))
+          .join('\n');
+    }
+    return _inlineText(_stripLineMarkers(line), preserveContent: true);
+  }).join('\n');
 }
 
 final _multilineColour = RegExp(

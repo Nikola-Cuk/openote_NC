@@ -41,9 +41,13 @@ class _FlashcardBlockViewState extends State<FlashcardBlockView> {
   bool _editing = false;
   TextEditingController? _front;
   TextEditingController? _back;
+  TextEditingController? _frontTitle;
+  TextEditingController? _backTitle;
 
   String get _frontText => widget.block.content['front'] as String? ?? '';
   String get _backText => widget.block.content['back'] as String? ?? '';
+  String get _frontLabel => widget.block.content['frontTitle'] as String? ?? '';
+  String get _backLabel => widget.block.content['backTitle'] as String? ?? '';
   bool get _blank => _frontText.trim().isEmpty && _backText.trim().isEmpty;
 
   @override
@@ -61,18 +65,26 @@ class _FlashcardBlockViewState extends State<FlashcardBlockView> {
 
   @override
   void dispose() {
+    _disposeFields();
+    super.dispose();
+  }
+
+  void _disposeFields() {
     _front?.dispose();
     _back?.dispose();
-    super.dispose();
+    _frontTitle?.dispose();
+    _backTitle?.dispose();
+    _front = _back = _frontTitle = _backTitle = null;
   }
 
   /// Open the editor. The one place `_editing` becomes true, so the fields can
   /// never exist without the controllers behind them.
   void _openEditor() {
-    _front?.dispose();
-    _back?.dispose();
+    _disposeFields();
     _front = TextEditingController(text: _frontText);
     _back = TextEditingController(text: _backText);
+    _frontTitle = TextEditingController(text: _frontLabel);
+    _backTitle = TextEditingController(text: _backLabel);
     _editing = true;
   }
 
@@ -81,20 +93,27 @@ class _FlashcardBlockViewState extends State<FlashcardBlockView> {
   void _commit() {
     final f = _front?.text ?? '';
     final b = _back?.text ?? '';
-    if (f != _frontText || b != _backText) {
+    final frontTitle = _frontTitle?.text.trim() ?? '';
+    final backTitle = _backTitle?.text.trim() ?? '';
+    if (f != _frontText || b != _backText ||
+        frontTitle != _frontLabel || backTitle != _backLabel) {
       widget.app.pushUndo();
       widget.block.content['front'] = f;
       widget.block.content['back'] = b;
+      for (final (key, title) in [('frontTitle', frontTitle), ('backTitle', backTitle)]) {
+        if (title.isEmpty) {
+          widget.block.content.remove(key);
+        } else {
+          widget.block.content[key] = title;
+        }
+      }
       widget.block.updatedAt = nowMs();
       // Through the normal funnel, so the op log records it and the card
       // reaches the study deck on the next rebuild.
       widget.app.updateBlock(widget.block);
       widget.app.markDirty();
     }
-    _front?.dispose();
-    _back?.dispose();
-    _front = null;
-    _back = null;
+    _disposeFields();
     setState(() => _editing = false);
   }
 
@@ -108,6 +127,8 @@ class _FlashcardBlockViewState extends State<FlashcardBlockView> {
     return FlipCard(
       front: _frontText,
       back: _backText,
+      frontTitle: _frontLabel,
+      backTitle: _backLabel,
       trailing: _iconButton(Icons.edit_outlined, 'Edit this card', _startEditing),
     );
   }
@@ -145,11 +166,12 @@ class _FlashcardBlockViewState extends State<FlashcardBlockView> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('QUESTION',
-                  style:
-                      OnoteType.overline.copyWith(color: OnoteColors.brass400)),
+              TextField(controller: _frontTitle, textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(isDense: true,
+                      labelText: 'Question title', hintText: 'Question')),
               const SizedBox(height: OnoteSpace.x2),
               TextField(
+                key: const ValueKey('flashcard-question'),
                 controller: _front,
                 autofocus: true,
                 maxLines: null,
@@ -164,11 +186,12 @@ class _FlashcardBlockViewState extends State<FlashcardBlockView> {
                 textInputAction: TextInputAction.next,
               ),
               const SizedBox(height: OnoteSpace.x5),
-              Text('ANSWER',
-                  style:
-                      OnoteType.overline.copyWith(color: OnoteColors.ink300)),
+              TextField(controller: _backTitle, textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(isDense: true,
+                      labelText: 'Answer title', hintText: 'Answer')),
               const SizedBox(height: OnoteSpace.x2),
               TextField(
+                key: const ValueKey('flashcard-answer'),
                 controller: _back,
                 maxLines: null,
                 style: OnoteType.ui.copyWith(fontSize: 15),

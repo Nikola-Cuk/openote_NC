@@ -255,7 +255,10 @@ class _SidebarState extends State<Sidebar> {
   String? _searchOrigin;
   String? _visiblePage;
   NotebookSearchHit? _selectedHit;
+  (int, NotebookSearchHit)? _lastSearchTap;
+  _DoubleTapGate _searchTaps = _DoubleTapGate();
   bool _openingMatch = false;
+  NotebookSearchHit? _queuedMatch;
 
   AppState get app => widget.app;
 
@@ -278,6 +281,8 @@ class _SidebarState extends State<Sidebar> {
       _searchKey = null;
       _searchOrigin = app.notebookId;
       _selectedHit = null;
+      _lastSearchTap = null;
+      _searchTaps = _DoubleTapGate();
     });
     if (widget.top) {
       if (value.trim().isEmpty) {
@@ -791,7 +796,10 @@ class _SidebarState extends State<Sidebar> {
   }
 
   Future<void> _openMatch(NotebookSearchHit hit) async {
-    if (_openingMatch) return;
+    if (_openingMatch) {
+      if (hit != _selectedHit) _queuedMatch = hit;
+      return;
+    }
     _openingMatch = true;
     setState(() => _selectedHit = hit);
     try {
@@ -806,7 +814,21 @@ class _SidebarState extends State<Sidebar> {
       }
     } finally {
       _openingMatch = false;
+      final next = _queuedMatch;
+      _queuedMatch = null;
+      if (mounted && next != null) await _openMatch(next);
     }
+  }
+
+  void _tapMatch(int index, NotebookSearchHit hit) {
+    final row = (index, hit);
+    if (row != _lastSearchTap) _searchTaps = _DoubleTapGate();
+    _lastSearchTap = row;
+    final close = _searchTaps.tap();
+    _openMatch(hit);
+    // The first tap may still be loading another notebook. Its navigation
+    // continues independently of closing the results on the second tap.
+    if (close) _clearSearch();
   }
 
   Widget _searchResults(BuildContext context) {
@@ -831,7 +853,7 @@ class _SidebarState extends State<Sidebar> {
           padding: const EdgeInsets.symmetric(vertical: 4),
           itemCount: hits.length + (loading ? 1 : 0),
           itemBuilder: (context, index) => index < hits.length
-              ? _matchTile(hits[index], q)
+              ? _matchTile(index, hits[index], q)
               : const Padding(
                   padding: EdgeInsets.all(12),
                   child: LinearProgressIndicator(),
@@ -841,7 +863,7 @@ class _SidebarState extends State<Sidebar> {
     );
   }
 
-  Widget _matchTile(NotebookSearchHit hit, String query) {
+  Widget _matchTile(int index, NotebookSearchHit hit, String query) {
     final snippet = hit.subtitle;
     final start = snippet.toLowerCase().indexOf(query);
     final end = (start + query.length).clamp(0, snippet.length);
@@ -877,7 +899,7 @@ class _SidebarState extends State<Sidebar> {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 11),
       ),
-      onTap: () => _openMatch(hit),
+      onTap: () => _tapMatch(index, hit),
     );
   }
 

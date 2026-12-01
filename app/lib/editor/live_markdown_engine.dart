@@ -13,6 +13,7 @@ import '../model/models.dart';
 import '../model/tags.dart';
 import '../spell/spell_checker.dart';
 import '../state/app_state.dart';
+import '../study/flashcards.dart' show inlineCardAtLine;
 import '../theme/onote_theme.dart';
 import '../math/equation_editor.dart';
 import '../math/evaluate.dart';
@@ -21,6 +22,7 @@ import '../math/math_field.dart';
 import '../canvas/portal_view.dart';
 import 'block_atom_host.dart';
 import 'emphasis_guard.dart';
+import 'flashcard_view.dart' show editCardDialog;
 import 'inline_math_editor.dart';
 import 'list_editing.dart';
 import 'math_paste_formatter.dart';
@@ -1643,16 +1645,56 @@ class _LiveMarkdownSession extends OnoteEditSession {
         final extra = _spellMenuItems(editable);
         final picture = _pictureMenuItems(context, editable);
         final link = _linkMenuItems(context, editable);
+        final cards = _flashcardMenuItems(editable);
         // The block menu's clothes, so the two menus a right-click can
         // produce are one object with two contents — see
         // [onoteTextContextMenu].
         return onoteTextContextMenu(
-            context, editable, [...picture, ...link, ...extra, ...items]);
+            context, editable, [...cards, ...picture, ...link, ...extra, ...items]);
       },
       onChanged: (v) {
         onChanged(v);
         _scheduleSpellCheck();
       }));
+
+  List<ContextMenuButtonItem> _flashcardMenuItems(EditableTextState editable) {
+    if (app.blockById(blockId)?.textLocked != false ||
+        !controller.text.split('\n').any((line) => inlineCardAtLine(line) != null)) {
+      return const [];
+    }
+    return [
+      ContextMenuButtonItem(label: 'Add flashcard', onPressed: () {
+        final context = _lastContext;
+        if (context == null || !context.mounted) return;
+        editable.hideToolbar();
+        unawaited(_addFlashcard(context));
+      }),
+    ];
+  }
+
+  Future<void> _addFlashcard(BuildContext context) async {
+    final before = controller.text;
+    final selection = controller.selection;
+    final offset = selection.isValid ? selection.extentOffset : before.length;
+    final card = await editCardDialog(context);
+    if (card == null || _disposed || !context.mounted ||
+        app.blockById(blockId)?.textLocked != false || controller.text != before) {
+      return;
+    }
+
+    final lineStart = lineStartOf(before, offset);
+    final end = lineEndOf(before, offset);
+    final blank = before.substring(lineStart, end).trim().isEmpty;
+    final start = blank ? lineStart : end;
+    final source = card.toInlineSource();
+    final added = '${blank ? '' : '\n'}$source${end == before.length ? '\n' : ''}';
+    controller.value = TextEditingValue(
+      text: before.replaceRange(start, end, added),
+      selection: TextSelection.collapsed(offset: start + added.length),
+    );
+    onChanged(controller.text);
+    claimKeyboard(_focus);
+  }
 
   /// **"Save image as…" for a picture sitting IN the sentence.**
   ///

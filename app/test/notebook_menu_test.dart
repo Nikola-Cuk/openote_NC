@@ -72,6 +72,9 @@ void main() {
   testWidgets('top navigator keeps search results across notebook switches',
       (tester) async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    final clock = sidebarNow;
+    sidebarNow = () => DateTime(2026, 1, 1);
+    addTearDown(() => sidebarNow = clock);
     final tmp = Directory.systemTemp.createTempSync('onote_top_nav_');
     late AppState app;
     late String alphaId;
@@ -158,6 +161,15 @@ void main() {
     expect(app.pageId, alphaPage);
     expect(tester.widget<TextField>(search).controller!.text, 'Match');
     expect(second, findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(second);
+      await tester.tap(second);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(app.pageId, betaPage);
+    expect(results, findsNothing);
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
     app.cancelPendingSave();
   });
 }
