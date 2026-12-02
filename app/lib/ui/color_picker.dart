@@ -5,17 +5,20 @@ import '../theme/onote_theme.dart';
 import '../theme/tokens.dart';
 import 'onote_dialog.dart';
 
+final _hexColorPattern = RegExp(r'^#?(?:[0-9A-F]{6}|[0-9A-F]{8})$',
+    caseSensitive: false);
+
 /// The picker's own hex convention, decoded: `RRGGBB` (opaque) or `RRGGBBAA`.
 /// Public because everything that STORES a picked colour needs the same
 /// reading of it when it draws — a second parser is a second convention.
 Color? onoteColorFromHex(String? hex) {
   if (hex == null) return null;
-  final h = hex.replaceFirst('#', '');
-  final v = int.tryParse(h, radix: 16);
-  if (v == null) return null;
+  final input = hex.trim();
+  if (!_hexColorPattern.hasMatch(input)) return null;
+  final h = input.startsWith('#') ? input.substring(1) : input;
+  final v = int.parse(h, radix: 16);
   if (h.length == 6) return Color(0xFF000000 | v);
-  if (h.length == 8) return Color(((v & 0xFF) << 24) | (v >> 8));
-  return null;
+  return Color(((v & 0xFF) << 24) | (v >> 8));
 }
 
 /// Full colour picker per Style Guide §7a.3: preset palette grid →
@@ -70,7 +73,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   @override
   void initState() {
     super.initState();
-    final c = _parse(widget.initial) ?? const Color(0xFFC63838);
+    final c = onoteColorFromHex(widget.initial) ?? const Color(0xFFC63838);
     _hsv = HSVColor.fromColor(c);
     _hex = TextEditingController(text: _toHex(c));
   }
@@ -79,16 +82,6 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   void dispose() {
     _hex.dispose();
     super.dispose();
-  }
-
-  static Color? _parse(String? hex) {
-    if (hex == null) return null;
-    final h = hex.replaceFirst('#', '');
-    final v = int.tryParse(h, radix: 16);
-    if (v == null) return null;
-    if (h.length == 6) return Color(0xFF000000 | v);
-    if (h.length == 8) return Color(((v & 0xFF) << 24) | (v >> 8));
-    return null;
   }
 
   static String _toHex(Color c) {
@@ -250,7 +243,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                 const SizedBox(height: 4),
                 Wrap(spacing: 5, children: [
                   for (final hex in widget.app.customColors)
-                    if (_parse(hex) != null) swatch(_parse(hex)!),
+                    if (onoteColorFromHex(hex) case final Color color) swatch(color),
                 ]),
               ],
               const SizedBox(height: 10),
@@ -346,14 +339,17 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                           fontSize: 13, fontFamily: 'JetBrains Mono', fontFamilyFallback: onoteFontFallback),
                       decoration: const InputDecoration(
                           isDense: true, border: UnderlineInputBorder()),
-                      onSubmitted: (v) {
-                        final c = _parse(v);
-                        if (c != null) _setColor(c);
+                      onChanged: (value) {
+                        final color = onoteColorFromHex(value);
+                        setState(() {
+                          if (color != null) _hsv = HSVColor.fromColor(color);
+                        });
                       },
                     ),
                   ),
                   const Spacer(),
                   Container(
+                      key: const ValueKey('color-mixer-preview'),
                       width: 40,
                       height: 24,
                       decoration: BoxDecoration(
@@ -374,7 +370,10 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
         // click: it is the way to keep the colour you arrived with, and a
         // button that appears and disappears is worse than one that is
         // sometimes redundant.
-        FilledButton(onPressed: _done, child: const Text('Apply')),
+        FilledButton(
+          onPressed: onoteColorFromHex(_hex.text) == null ? null : _done,
+          child: const Text('Apply'),
+        ),
       ],
     );
   }

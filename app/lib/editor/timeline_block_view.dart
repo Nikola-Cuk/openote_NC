@@ -15,6 +15,14 @@ import '../ui/local_path_links.dart';
 import '../ui/onote_dialog.dart';
 import '../ui/reminder_time_picker.dart';
 
+typedef _AxisItem = ({
+  String id,
+  DateTime day,
+  double width,
+  int? eventIndex,
+  List<TimelineEvent> reminders,
+});
+
 class TimelineBlockView extends StatefulWidget {
   const TimelineBlockView({super.key, required this.block, required this.app});
 
@@ -27,6 +35,7 @@ class TimelineBlockView extends StatefulWidget {
 
 class _TimelineBlockViewState extends State<TimelineBlockView> {
   final _scroll = ScrollController();
+  final _cardKeys = <String, GlobalKey>{};
   String _query = '';
   String? _focusedEvent;
   DateTime? _focusedDay;
@@ -174,12 +183,34 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     return Size(details.width ?? 154, details.height ?? 96);
   }
 
-  List<double> _centers(List<TimelineEvent> events) {
-    final span = math.max(1, _dayNumber(events.last.day) - _dayNumber(events.first.day));
-    final result = <double>[10 + _eventSize(events.first).width * _zoom / 2];
-    for (var i = 1; i < events.length; i++) {
-      final gap = math.max(0, _dayNumber(events[i].day) - _dayNumber(events[i - 1].day));
-      final halfWidths = (_eventSize(events[i - 1]).width + _eventSize(events[i]).width) / 2;
+  List<_AxisItem> _axisItems(List<TimelineEvent> events) {
+    final reminders = <DateTime, List<TimelineEvent>>{};
+    for (final event in events) {
+      final reminder = app.timelineReminder(block, event);
+      if (reminder == null || reminder.dismissed) continue;
+      final day = DateUtils.dateOnly(reminder.at.toLocal());
+      (reminders[day] ??= []).add(event);
+    }
+    return <_AxisItem>[
+      for (var i = 0; i < events.length; i++)
+        (id: events[i].id, day: events[i].day, width: _eventSize(events[i]).width,
+          eventIndex: i, reminders: const <TimelineEvent>[]),
+      for (final entry in reminders.entries)
+        (id: 'reminder-${_dayNumber(entry.key)}', day: entry.key, width: 84.0,
+          eventIndex: null, reminders: entry.value),
+    ]..sort((first, second) {
+      final byDay = _dayNumber(first.day).compareTo(_dayNumber(second.day));
+      if (byDay != 0) return byDay;
+      return (first.eventIndex ?? events.length).compareTo(second.eventIndex ?? events.length);
+    });
+  }
+
+  List<double> _centers(List<_AxisItem> items) {
+    final span = math.max(1, _dayNumber(items.last.day) - _dayNumber(items.first.day));
+    final result = <double>[10 + items.first.width * _zoom / 2];
+    for (var i = 1; i < items.length; i++) {
+      final gap = _dayNumber(items[i].day) - _dayNumber(items[i - 1].day);
+      final halfWidths = (items[i - 1].width + items[i].width) / 2;
       result.add(result.last + (halfWidths + 10 + 190 * gap / span) * _zoom);
     }
     return result;
@@ -189,10 +220,10 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch ~/
       Duration.millisecondsPerDay;
 
-  double _boundary(List<TimelineEvent> events, List<double> centers, int index) {
+  double _boundary(List<_AxisItem> items, List<double> centers, int index) {
     if (index == 0) return 8;
-    final previousRight = centers[index - 1] + _eventSize(events[index - 1]).width * _zoom / 2;
-    final nextLeft = centers[index] - _eventSize(events[index]).width * _zoom / 2;
+    final previousRight = centers[index - 1] + items[index - 1].width * _zoom / 2;
+    final nextLeft = centers[index] - items[index].width * _zoom / 2;
     return (previousRight + nextLeft) / 2;
   }
 
@@ -210,16 +241,15 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     return timelineDateLabel(day);
   }
 
-  double _dayPosition(List<TimelineEvent> events, DateTime day) {
-    final centers = _centers(events);
+  double _dayPosition(List<_AxisItem> items, List<double> centers, DateTime day) {
     final wanted = _dayNumber(day);
-    var previousDay = _dayNumber(events.first.day);
-    var previousX = _boundary(events, centers, 0);
+    var previousDay = _dayNumber(items.first.day);
+    var previousX = _boundary(items, centers, 0);
     if (wanted <= previousDay) return previousX;
-    for (var i = 1; i < events.length; i++) {
-      final nextDay = _dayNumber(events[i].day);
+    for (var i = 1; i < items.length; i++) {
+      final nextDay = _dayNumber(items[i].day);
       if (nextDay == previousDay) continue;
-      final nextX = _boundary(events, centers, i);
+      final nextX = _boundary(items, centers, i);
       if (wanted <= nextDay) {
         return previousX + (nextX - previousX) * (wanted - previousDay) / (nextDay - previousDay);
       }
@@ -300,12 +330,17 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
             event.details.location, event.details.url,
           ].any((value) => value.toLowerCase().contains(_query))).toList();
 
-  void _jumpToEvent(List<TimelineEvent> events, TimelineEvent event) {
+  void _jumpToEvent(TimelineEvent event) {
     setState(() {
       _focusedEvent = event.id;
       _focusedDay = null;
     });
-    _reveal(_centers(events)[events.indexOf(event)]);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final card = _cardKeys[event.id]?.currentContext;
+      if (!mounted || card == null) return;
+      Scrollable.ensureVisible(card, alignment: .5,
+        duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+    });
   }
 
   Future<void> _goToDate(List<TimelineEvent> events) async {
@@ -325,7 +360,8 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       _focusedDay = day;
       _focusedEvent = null;
     });
-    _reveal(_dayPosition(currentEvents, day));
+    final items = _axisItems(currentEvents);
+    _reveal(_dayPosition(items, _centers(items), day));
   }
 
   Widget _navigation(List<TimelineEvent> events) {
@@ -335,7 +371,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       final index = at < 0
           ? (direction > 0 ? 0 : matches.length - 1)
           : (at + direction) % matches.length;
-      _jumpToEvent(events, matches[index]);
+      _jumpToEvent(matches[index]);
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 6, 4),
@@ -352,7 +388,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
               _focusedEvent = null;
             });
             final updated = _matches(events);
-            if (updated.isNotEmpty) _jumpToEvent(events, updated.first);
+            if (updated.isNotEmpty) _jumpToEvent(updated.first);
           },
           onSubmitted: (_) { if (matches.isNotEmpty) step(1); },
         )),
@@ -385,7 +421,14 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   Widget _track(BuildContext context, List<TimelineEvent> events,
       BoxConstraints constraints, bool editable) {
     final colors = Theme.of(context).colorScheme;
-    final centers = _centers(events);
+    final items = _axisItems(events);
+    final axisCenters = _centers(items);
+    final centers = [
+      for (var i = 0; i < items.length; i++)
+        if (items[i].eventIndex != null) axisCenters[i],
+    ];
+    final eventIds = events.map((event) => event.id).toSet();
+    _cardKeys.removeWhere((id, _) => !eventIds.contains(id));
     final sizes = events.map((event) => _eventSize(event) * _zoom).toList();
     final maxCardHeight = sizes.map((size) => size.height).reduce(math.max);
     const labelBand = 24.0;
@@ -403,12 +446,13 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final middle = math.max(baseMiddle, 8 - positions.map((r) => r.top).reduce(math.min));
     final height = middle + math.max(baseMiddle, 8 + positions.map((r) => r.bottom).reduce(math.max));
     final width = math.max(
-      math.max(constraints.maxWidth, centers.last + sizes.last.width / 2 + 10),
+      math.max(constraints.maxWidth, axisCenters.last + items.last.width * _zoom / 2 + 10),
       positions.map((r) => r.right).reduce(math.max) + 10,
     );
     final pointSize = 30.0 * _zoom.clamp(.45, 1.0);
-    final gotoX = _focusedDay == null ? null : _dayPosition(events, _focusedDay!);
-    final periods = _periods(context, events, centers, width);
+    final bellSize = math.max(18.0, pointSize);
+    final gotoX = _focusedDay == null ? null : _dayPosition(items, axisCenters, _focusedDay!);
+    final periods = _periods(context, items, axisCenters, width);
     return Scrollbar(
       key: const ValueKey('timeline-track-scrollbar'),
       controller: _scroll,
@@ -463,19 +507,25 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                         ),
                       ),
                     ),
-                    for (var i = 0; i < events.length; i++) ...[
+                    for (var i = 0; i < events.length; i++)
                       Positioned.fromRect(
-                        key: ValueKey(events[i].id),
+                        key: _cardKeys.putIfAbsent(events[i].id, GlobalKey.new),
                         rect: positions[i].shift(Offset(0, middle)),
                         child: _eventTile(context, events[i], editable, above: i.isEven),
                       ),
-                    ],
                     for (var i = 0; i < events.length; i++)
                       Positioned(
                         left: centers[i] - pointSize / 2,
                         top: middle - pointSize / 2,
                         child: _eventPoint(context, events[i], editable, pointSize),
                       ),
+                    for (var i = 0; i < items.length; i++)
+                      if (items[i].reminders.isNotEmpty)
+                        Positioned(
+                          left: axisCenters[i] - bellSize / 2,
+                          top: middle - bellSize / 2,
+                          child: _reminderPoint(context, items[i], bellSize),
+                        ),
                     if (gotoX != null) ...[
                       Positioned(
                         left: gotoX,
@@ -519,19 +569,56 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   }
 
   List<({String id, double x, double width, String label})> _periods(
-      BuildContext context, List<TimelineEvent> events, List<double> centers, double width) {
-    final starts = [for (var i = 0; i < events.length; i++)
-      if (i == 0 || _period(events[i].day, _zoom) != _period(events[i - 1].day, _zoom)) i];
+      BuildContext context, List<_AxisItem> items, List<double> centers, double width) {
+    final starts = [for (var i = 0; i < items.length; i++)
+      if (i == 0 || _period(items[i].day, _zoom) != _period(items[i - 1].day, _zoom)) i];
     final periods = <({String id, double x, double width, String label})>[];
     for (var i = 0; i < starts.length; i++) {
-      final event = events[starts[i]];
-      final x = _boundary(events, centers, starts[i]);
+      final item = items[starts[i]];
+      final x = _boundary(items, centers, starts[i]);
       final end = i + 1 < starts.length
-          ? _boundary(events, centers, starts[i + 1]) : width;
-      periods.add((id: event.id, x: x, width: math.max(0.0, end - x - 6),
-          label: _periodLabel(context, event.day)));
+          ? _boundary(items, centers, starts[i + 1]) : width;
+      periods.add((id: item.id, x: x, width: math.max(0.0, end - x - 6),
+          label: _periodLabel(context, item.day)));
     }
     return periods;
+  }
+
+  Widget _reminderPoint(BuildContext context, _AxisItem item, double size) {
+    final colors = Theme.of(context).colorScheme;
+    final events = item.reminders;
+    final day = timelineDateLabel(item.day);
+    final single = events.length == 1;
+    final icon = SizedBox.square(
+      dimension: size,
+      child: Icon(single ? Icons.notifications_outlined : Icons.notifications_active_outlined,
+        size: size * .62, color: colors.onTertiaryContainer),
+    );
+    return Tooltip(
+      key: ValueKey('timeline-reminder-$day'),
+      message: single ? '$day · Reminder for ${events.single.title}'
+          : '$day · ${events.length} reminders',
+      child: Material(
+        color: colors.tertiaryContainer,
+        shape: CircleBorder(side: BorderSide(color: colors.tertiary)),
+        child: single
+            ? InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _jumpToEvent(events.single),
+                child: icon,
+              )
+            : PopupMenuButton<TimelineEvent>(
+                tooltip: '',
+                onSelected: _jumpToEvent,
+                itemBuilder: (context) => [
+                  for (final event in events)
+                    PopupMenuItem(value: event,
+                      child: Text('${event.title} · ${timelineDateLabel(event.day)}')),
+                ],
+                child: icon,
+              ),
+      ),
+    );
   }
 
   Offset _timelinePoint(Offset global) =>

@@ -244,6 +244,69 @@ void main() {
     app.cancelPendingSave();
   });
 
+  testWidgets('an earlier reminder date opens and focuses its timeline event', (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    late AppState app;
+    final dir = Directory.systemTemp.createTempSync('onote_timeline_marker_');
+    AppState.syncLogEnabled = false;
+    await t.runAsync(() async {
+      final repo = await Repository.openAt(dir);
+      final notebook = await repo.createNotebook('Reminder marker');
+      app = AppState(repo);
+      await app.selectNotebook(notebook.id);
+      app.addTimeline(const Offset(100, 200));
+    });
+    addTearDown(() {
+      app.dispose();
+      AppState.syncLogEnabled = true;
+      try { dir.deleteSync(recursive: true); } on FileSystemException { }
+    });
+    final block = app.blocks.single;
+    final event = TimelineEvent(title: 'Release', day: DateTime(2026, 12, 30),
+      details: const TimelineEventDetails(offsetY: 95, offsetX: 290));
+    final followUp = TimelineEvent(title: 'Follow up', day: DateTime(2026, 12, 31));
+    final reminder = DateTime(2026, 12, 14, 9);
+    app.saveTimelineEvent(block, event, reminderAt: reminder, changeReminder: true);
+    app.saveTimelineEvent(block, followUp);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: 415, height: 350,
+        child: TimelineBlockView(block: block, app: app)),
+    ))));
+    final mark = find.byKey(const ValueKey('timeline-reminder-14.12.2026'));
+    final point = find.byKey(ValueKey('timeline-point-${event.id}'));
+    final card = find.byKey(ValueKey('timeline-event-${event.id}'));
+    final viewport = find.byKey(const ValueKey('timeline-track-scrollbar'));
+    expect(find.text('14.12.2026'), findsOneWidget);
+    expect(t.getCenter(mark).dx, lessThan(t.getCenter(point).dx));
+    expect(t.getRect(viewport).overlaps(t.getRect(card)), isFalse);
+    await t.tap(mark);
+    await t.pumpAndSettle();
+    expect(t.getRect(viewport).overlaps(t.getRect(card)), isTrue);
+    expect(find.descendant(of: card, matching: find.byWidgetPredicate(
+      (widget) => widget is Material && widget.elevation == 3,
+    )), findsOneWidget);
+
+    app.saveTimelineEvent(block, followUp, reminderAt: reminder, changeReminder: true);
+    await t.pumpAndSettle();
+    await t.ensureVisible(mark);
+    await t.tap(mark);
+    await t.pumpAndSettle();
+    expect(find.text('Release · 30.12.2026'), findsOneWidget);
+    expect(find.text('Follow up · 31.12.2026'), findsOneWidget);
+    await t.tap(find.text('Follow up · 31.12.2026'));
+    await t.pumpAndSettle();
+
+    app.saveTimelineEvent(block, event,
+      reminderAt: DateTime(2027, 1, 2, 9), changeReminder: true);
+    app.saveTimelineEvent(block, followUp, changeReminder: true);
+    await t.pumpAndSettle();
+    final movedMarker = find.byKey(const ValueKey('timeline-reminder-02.01.2027'));
+    expect(mark, findsNothing);
+    expect(t.getCenter(movedMarker).dx, greaterThan(t.getCenter(point).dx));
+    app.cancelPendingSave();
+  });
+
   test('a timeline reminder can be snoozed, rescheduled and dismissed', () async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
     final dir = Directory.systemTemp.createTempSync('onote_timeline_alarm_');
