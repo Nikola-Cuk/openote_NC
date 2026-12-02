@@ -553,27 +553,27 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
           }
         },
         child: MouseRegion(
-        cursor: SystemMouseCursors.move,
-        child: GestureDetector(
-          dragStartBehavior: DragStartBehavior.down,
-          onPanStart: (drag) {
-            _moveStart = _timelinePoint(drag.globalPosition);
-            _movePreview = _eventOffset(event);
-            _movingEvent = event.id;
-          },
-          onPanUpdate: (drag) {
-            final start = _moveStart;
-            if (start == null) return;
-            final delta = (_timelinePoint(drag.globalPosition) - start) / _zoom;
-            setState(() => _movePreview = Offset(
-              (event.details.offsetX + delta.dx).clamp(-2000.0, 2000.0),
-              (event.details.offsetY + delta.dy).clamp(-2000.0, 2000.0),
-            ));
-          },
-          onPanEnd: (_) => _finishMove(save: true),
-          onPanCancel: () => _finishMove(save: false),
-          child: content,
-        ),
+          cursor: SystemMouseCursors.move,
+          child: GestureDetector(
+            dragStartBehavior: DragStartBehavior.down,
+            onPanStart: (drag) {
+              _moveStart = _timelinePoint(drag.globalPosition);
+              _movePreview = _eventOffset(event);
+              _movingEvent = event.id;
+            },
+            onPanUpdate: (drag) {
+              final start = _moveStart;
+              if (start == null) return;
+              final delta = (_timelinePoint(drag.globalPosition) - start) / _zoom;
+              setState(() => _movePreview = Offset(
+                (event.details.offsetX + delta.dx).clamp(-2000.0, 2000.0),
+                (event.details.offsetY + delta.dy).clamp(-2000.0, 2000.0),
+              ));
+            },
+            onPanEnd: (_) => _finishMove(save: true),
+            onPanCancel: () => _finishMove(save: false),
+            child: content,
+          ),
         ),
       );
     }
@@ -709,47 +709,47 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
             key: ValueKey('timeline-content-alignment-${event.id}'),
             alignment: Alignment(horizontal.$1, vertical),
             child: SingleChildScrollView(
-            primary: false,
-            child: DefaultTextStyle(
-              textAlign: horizontal.$3,
-              style: TextStyle(fontSize: 11, color: ink,
-                  fontWeight: details.bold ? FontWeight.bold : FontWeight.normal),
-              child: Column(mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: horizontal.$2, children: [
-                if (_zoom > .60) Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
-                    alignment: horizontal.$4, children: [
-                  Text(date, key: ValueKey('event-date-${event.id}'),
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, color: ink)),
-                  if (hasReminder)
+              primary: false,
+              child: DefaultTextStyle(
+                textAlign: horizontal.$3,
+                style: TextStyle(fontSize: 11, color: ink,
+                    fontWeight: details.bold ? FontWeight.bold : FontWeight.normal),
+                child: Column(mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: horizontal.$2, children: [
+                  if (_zoom > .60) Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
+                      alignment: horizontal.$4, children: [
+                    Text(date, key: ValueKey('event-date-${event.id}'),
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, color: ink)),
+                    if (hasReminder)
+                      Icon(Icons.notifications_active_outlined, size: 12, color: ink),
+                    if (editable && !circle && !decision)
+                      Icon(Icons.edit_outlined, size: 12, color: ink),
+                  ]) else if (hasReminder)
                     Icon(Icons.notifications_active_outlined, size: 12, color: ink),
-                  if (editable && !circle && !decision)
-                    Icon(Icons.edit_outlined, size: 12, color: ink),
-                ]) else if (hasReminder)
-                  Icon(Icons.notifications_active_outlined, size: 12, color: ink),
-                if (details.showTitle)
-                  LocalPathText(event.title, app: app, key: ValueKey('event-title-${event.id}'),
-                    style: const TextStyle(fontSize: 12)),
-                if (details.showNote && details.note.isNotEmpty)
-                  LocalPathText(details.note, app: app),
-                if (details.showLocation && details.location.isNotEmpty)
-                  LocalPathText(details.location, app: app),
-                if (details.showUrl && details.url.isNotEmpty)
-                  if (localPathTarget(details.url) != null)
-                    LocalPathText(details.url, app: app)
-                  else
-                  InkWell(
-                    onTap: PlatformOpen.isOpenableUrl(details.url) ? () async {
-                      final opened = await PlatformOpen.url(details.url);
-                      if (!opened && context.mounted) {
-                        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                          const SnackBar(content: Text('Could not open this URL.')));
-                      }
-                    } : null,
-                    child: Text(details.url, style: const TextStyle(decoration: TextDecoration.underline)),
-                  ),
-              ]),
-            ),
+                  if (details.showTitle)
+                    LocalPathText(event.title, app: app, key: ValueKey('event-title-${event.id}'),
+                      style: const TextStyle(fontSize: 12)),
+                  if (details.showNote && details.note.isNotEmpty)
+                    LocalPathText(details.note, app: app),
+                  if (details.showLocation && details.location.isNotEmpty)
+                    LocalPathText(details.location, app: app),
+                  if (details.showUrl && details.url.isNotEmpty)
+                    if (localPathTarget(details.url) != null)
+                      LocalPathText(details.url, app: app)
+                    else
+                    InkWell(
+                      onTap: PlatformOpen.isOpenableUrl(details.url) ? () async {
+                        final opened = await PlatformOpen.url(details.url);
+                        if (!opened && context.mounted) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            const SnackBar(content: Text('Could not open this URL.')));
+                        }
+                      } : null,
+                      child: Text(details.url, style: const TextStyle(decoration: TextDecoration.underline)),
+                    ),
+                ]),
+              ),
           ),
           ),
         ),
@@ -1038,102 +1038,102 @@ class _EventDialogState extends State<_EventDialog> {
           child: SingleChildScrollView(
             child: LayoutBuilder(builder: (context, constraints) {
               final event = _group('Event', [
-              _field('Event title', _title, _showTitle,
-                  (value) => setState(() => _showTitle = value), requiredTitle: true),
-              ListTile(
-                leading: const Icon(Icons.event_outlined),
-                title: const Text('Timeline date'),
-                subtitle: Text(timelineDateLabel(_day)),
-                onTap: _pickDay,
-              ),
-              Row(children: [
-                Expanded(child: DropdownButtonFormField<String>(
-                  initialValue: _category, isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: [
-                    const DropdownMenuItem(value: '', child: Text('Uncategorized')),
-                    for (final name in _categories)
-                      DropdownMenuItem(value: name, child: Text(name, overflow: TextOverflow.ellipsis)),
-                  ],
-                  onChanged: (value) => setState(() => _category = value ?? ''),
-                )),
-                IconButton(tooltip: 'Add category', onPressed: _addCategory,
-                    icon: const Icon(Icons.add)),
-              ]),
-              _field('Note', _note, _showNote, (value) => setState(() => _showNote = value), maxLines: 2),
-              _field('Location', _location, _showLocation, (value) => setState(() => _showLocation = value)),
-              _field('URL', _url, _showUrl, (value) => setState(() => _showUrl = value)),
-              SwitchListTile(
-                title: const Text('Remind me'),
-                value: _remind,
-                onChanged: (value) => setState(() {
-                  _remind = value;
-                  if (value) _reminderAt ??= _defaultReminder();
-                  _reminderError = null;
-                }),
-              ),
-              if (_remind)
+                _field('Event title', _title, _showTitle,
+                    (value) => setState(() => _showTitle = value), requiredTitle: true),
                 ListTile(
-                  leading: const Icon(Icons.notifications_outlined),
-                  title: Text(at == null ? 'Set reminder date and time'
-                      : '${timelineDateLabel(at)} · ${l.formatTimeOfDay(TimeOfDay.fromDateTime(at))}'),
-                  subtitle: _reminderError == null ? null : Text(_reminderError!,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                  onTap: _pickTime,
+                  leading: const Icon(Icons.event_outlined),
+                  title: const Text('Timeline date'),
+                  subtitle: Text(timelineDateLabel(_day)),
+                  onTap: _pickDay,
                 ),
+                Row(children: [
+                  Expanded(child: DropdownButtonFormField<String>(
+                    initialValue: _category, isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('Uncategorized')),
+                      for (final name in _categories)
+                        DropdownMenuItem(value: name, child: Text(name, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (value) => setState(() => _category = value ?? ''),
+                  )),
+                  IconButton(tooltip: 'Add category', onPressed: _addCategory,
+                      icon: const Icon(Icons.add)),
+                ]),
+                _field('Note', _note, _showNote, (value) => setState(() => _showNote = value), maxLines: 2),
+                _field('Location', _location, _showLocation, (value) => setState(() => _showLocation = value)),
+                _field('URL', _url, _showUrl, (value) => setState(() => _showUrl = value)),
+                SwitchListTile(
+                  title: const Text('Remind me'),
+                  value: _remind,
+                  onChanged: (value) => setState(() {
+                    _remind = value;
+                    if (value) _reminderAt ??= _defaultReminder();
+                    _reminderError = null;
+                  }),
+                ),
+                if (_remind)
+                  ListTile(
+                    leading: const Icon(Icons.notifications_outlined),
+                    title: Text(at == null ? 'Set reminder date and time'
+                        : '${timelineDateLabel(at)} · ${l.formatTimeOfDay(TimeOfDay.fromDateTime(at))}'),
+                    subtitle: _reminderError == null ? null : Text(_reminderError!,
+                        style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    onTap: _pickTime,
+                  ),
               ]);
               final appearance = _group('Appearance', [
-              DropdownButtonFormField<TimelineShape>(
-                initialValue: _shape,
-                decoration: const InputDecoration(labelText: 'Shape'),
-                items: [for (final shape in TimelineShape.values)
-                  DropdownMenuItem(value: shape, child: Text(shape.label))],
-                onChanged: (value) { if (value != null) setState(() => _shape = value); },
-              ),
-              _colour('Event colour', _accent, (value) => setState(() => _accent = value)),
-              _colour('Shape background', _background, (value) => setState(() => _background = value)),
-              _colour('Text colour', _textColor, (value) => setState(() => _textColor = value)),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Bold text'),
-                  value: _bold, onChanged: (value) => setState(() => _bold = value)),
-              SwitchListTile(
-                key: const ValueKey('timeline-show-resize-handle'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Show resize handle'),
-                subtitle: const Text('Drag the card to move it.'),
-                value: _showResizeHandle,
-                onChanged: (value) => setState(() => _showResizeHandle = value),
-              ),
-              Row(children: [
-                Expanded(child: DropdownButtonFormField<TimelineHorizontal>(
-                  key: const ValueKey('timeline-horizontal-alignment'),
-                  initialValue: _horizontal,
-                  decoration: const InputDecoration(labelText: 'Horizontal alignment'),
-                  isExpanded: true,
-                  items: const [
-                    DropdownMenuItem(value: TimelineHorizontal.left, child: Text('Left')),
-                    DropdownMenuItem(value: TimelineHorizontal.center, child: Text('Center')),
-                    DropdownMenuItem(value: TimelineHorizontal.right, child: Text('Right')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _horizontal = value);
-                  },
-                )),
-                const SizedBox(width: 16),
-                Expanded(child: DropdownButtonFormField<TimelineVertical>(
-                  key: const ValueKey('timeline-vertical-alignment'),
-                  initialValue: _vertical,
-                  decoration: const InputDecoration(labelText: 'Vertical alignment'),
-                  isExpanded: true,
-                  items: const [
-                    DropdownMenuItem(value: TimelineVertical.top, child: Text('Top')),
-                    DropdownMenuItem(value: TimelineVertical.center, child: Text('Center')),
-                    DropdownMenuItem(value: TimelineVertical.bottom, child: Text('Bottom')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _vertical = value);
-                  },
-                )),
-              ]),
+                DropdownButtonFormField<TimelineShape>(
+                  initialValue: _shape,
+                  decoration: const InputDecoration(labelText: 'Shape'),
+                  items: [for (final shape in TimelineShape.values)
+                    DropdownMenuItem(value: shape, child: Text(shape.label))],
+                  onChanged: (value) { if (value != null) setState(() => _shape = value); },
+                ),
+                _colour('Event colour', _accent, (value) => setState(() => _accent = value)),
+                _colour('Shape background', _background, (value) => setState(() => _background = value)),
+                _colour('Text colour', _textColor, (value) => setState(() => _textColor = value)),
+                SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Bold text'),
+                    value: _bold, onChanged: (value) => setState(() => _bold = value)),
+                SwitchListTile(
+                  key: const ValueKey('timeline-show-resize-handle'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show resize handle'),
+                  subtitle: const Text('Drag the card to move it.'),
+                  value: _showResizeHandle,
+                  onChanged: (value) => setState(() => _showResizeHandle = value),
+                ),
+                Row(children: [
+                  Expanded(child: DropdownButtonFormField<TimelineHorizontal>(
+                    key: const ValueKey('timeline-horizontal-alignment'),
+                    initialValue: _horizontal,
+                    decoration: const InputDecoration(labelText: 'Horizontal alignment'),
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(value: TimelineHorizontal.left, child: Text('Left')),
+                      DropdownMenuItem(value: TimelineHorizontal.center, child: Text('Center')),
+                      DropdownMenuItem(value: TimelineHorizontal.right, child: Text('Right')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _horizontal = value);
+                    },
+                  )),
+                  const SizedBox(width: 16),
+                  Expanded(child: DropdownButtonFormField<TimelineVertical>(
+                    key: const ValueKey('timeline-vertical-alignment'),
+                    initialValue: _vertical,
+                    decoration: const InputDecoration(labelText: 'Vertical alignment'),
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(value: TimelineVertical.top, child: Text('Top')),
+                      DropdownMenuItem(value: TimelineVertical.center, child: Text('Center')),
+                      DropdownMenuItem(value: TimelineVertical.bottom, child: Text('Bottom')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _vertical = value);
+                    },
+                  )),
+                ]),
               ]);
               if (constraints.maxWidth < 540) {
                 return Column(children: [event, const SizedBox(height: 20), appearance]);

@@ -17,6 +17,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../core/local_paths.dart';
 import '../core/platform_open.dart';
 import '../editor/live_markdown_controller.dart';
 import '../theme/tokens.dart';
@@ -81,6 +82,12 @@ Future<LinkChoice?> showLinkDialog(
 String? normaliseLinkTarget(String raw) {
   final t = raw.trim();
   if (t.isEmpty) return null;
+  final path = localPathTarget(t);
+  if (path != null) {
+    return Uri.file(path, windows: true).toString()
+        .replaceAll('(', '%28')
+        .replaceAll(')', '%29');
+  }
   final withScheme =
       t.contains('://') || t.startsWith('mailto:') ? t : 'https://$t';
   return PlatformOpen.isOpenableUrl(withScheme) ? withScheme : null;

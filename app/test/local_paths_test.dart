@@ -7,6 +7,7 @@ import 'package:openote/core/platform_open.dart';
 import 'package:openote/markdown/md_render.dart';
 import 'package:openote/state/app_state.dart';
 import 'package:openote/store/repository.dart';
+import 'package:openote/ui/link_dialog.dart';
 import 'package:openote/ui/local_path_links.dart';
 
 import 'support/sqlite.dart';
@@ -27,6 +28,8 @@ void main() {
     ]);
     expect(text.substring(matches[1].start, matches[1].end),
         r'"\\office\shared docs\Plan.docx"');
+    expect(normaliseLinkTarget(r'C:\Tools (x64)\Run.exe'),
+        'file:///C:/Tools%20%28x64%29/Run.exe');
   });
 
   test('paths exclude relative paths, shell URIs, device namespaces and streams', () {
@@ -48,7 +51,7 @@ void main() {
       (tester) async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
     final dir = Directory.systemTemp.createTempSync('openote_local_paths_');
-    final repo = await Repository.openAt(dir);
+    final repo = (await tester.runAsync(() => Repository.openAt(dir)))!;
     final app = AppState(repo);
     addTearDown(() {
       PlatformOpen.debugLocalPathIsDirectory = null;
