@@ -118,6 +118,91 @@ void main() {
     app.cancelPendingSave();
   });
 
+  testWidgets('timeline date boundaries zoom by period and enabled handles resize cards',
+      (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    late AppState app;
+    late Repository repo;
+    final dir = Directory.systemTemp.createTempSync('onote_timeline_zoom_');
+    AppState.syncLogEnabled = false;
+    await t.runAsync(() async {
+      repo = await Repository.openAt(dir);
+      final notebook = await repo.createNotebook('Timeline zoom');
+      app = AppState(repo);
+      await app.selectNotebook(notebook.id);
+      app.addTimeline(const Offset(100, 200));
+    });
+    addTearDown(() {
+      app.dispose();
+      AppState.syncLogEnabled = true;
+      try { dir.deleteSync(recursive: true); } on FileSystemException { }
+    });
+    final block = app.blocks.single;
+    final first = TimelineEvent(title: 'First date', day: DateTime(2026, 12, 1));
+    final second = TimelineEvent(title: 'Second date', day: DateTime(2026, 12, 2),
+        details: const TimelineEventDetails(shape: TimelineShape.circle));
+    app.saveTimelineEvent(block, first);
+    app.saveTimelineEvent(block, second);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: 720, height: 350, child: ListenableBuilder(
+        listenable: app,
+        builder: (_, __) => TimelineBlockView(block: block, app: app),
+      )),
+    ))));
+    Finder keyed(String key, TimelineEvent event) => find.byKey(ValueKey('$key-${event.id}'));
+    final firstCard = keyed('timeline-event', first);
+    final secondCard = keyed('timeline-event', second);
+    final separator = t.getRect(keyed('timeline-period-line', second));
+    expect(separator.left, greaterThan(t.getRect(firstCard).right));
+    expect(separator.right, lessThan(t.getRect(secondCard).left));
+    expect(t.getTopLeft(keyed('timeline-period-label', second)).dy,
+        greaterThanOrEqualTo(separator.bottom));
+
+    final handle = keyed('timeline-resize', first);
+    expect(handle, findsNothing);
+    await t.tap(find.text(first.title));
+    await t.pumpAndSettle();
+    final setting = find.byKey(const ValueKey('timeline-show-resize-handle'));
+    await t.ensureVisible(setting);
+    await t.tap(setting);
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(handle, findsOneWidget);
+    final before = t.getSize(firstCard);
+    await t.drag(handle, const Offset(36, -22));
+    await t.pumpAndSettle();
+    final enlarged = t.getSize(firstCard);
+    expect(enlarged.width, greaterThan(before.width));
+    expect(enlarged.height, greaterThan(before.height));
+    await t.drag(handle, const Offset(-20, 12));
+    await t.pumpAndSettle();
+    final reduced = t.getSize(firstCard);
+    expect(reduced.width, lessThan(enlarged.width));
+    expect(reduced.height, lessThan(enlarged.height));
+    await t.runAsync(app.flushSave);
+    final saved = repo.readPage(app.notebookId!, app.pageId!).blocks.single;
+    final stored = TimelineEvent.of(saved).first.details;
+    expect(stored.showResizeHandle, isTrue);
+    expect(stored.width, reduced.width);
+    expect(stored.height, reduced.height);
+
+    Future<void> zoom(String choice) async {
+      await t.tap(find.byTooltip('Timeline zoom'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(choice));
+      await t.pumpAndSettle();
+    }
+    final firstLabel = keyed('timeline-period-label', first);
+    await zoom('60% · Months');
+    expect(t.widget<Text>(firstLabel).data, contains('2026'));
+    expect(keyed('timeline-period-line', second), findsNothing);
+    await zoom('32% · Years');
+    expect(t.widget<Text>(firstLabel).data, '2026');
+    expect(t.getSize(firstCard).width, lessThan(reduced.width));
+    app.cancelPendingSave();
+  });
+
   test('a timeline reminder can be snoozed, rescheduled and dismissed', () async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
     final dir = Directory.systemTemp.createTempSync('onote_timeline_alarm_');

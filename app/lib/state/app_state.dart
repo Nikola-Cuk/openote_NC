@@ -9755,6 +9755,14 @@ class AppState extends ChangeNotifier
     planner.removeReminder(_timelineReminderId(block, event));
   }
 
+  void resizeTimelineEvent(Block block, String id, Size size) {
+    if (!canEditTimeline(block)) return;
+    final event = TimelineEvent.of(block).where((event) => event.id == id).firstOrNull;
+    if (event == null || !event.details.showResizeHandle) return;
+    saveTimelineEvent(block, TimelineEvent(id: id, title: event.title, day: event.day,
+        details: event.details.withSize(size.width, size.height)));
+  }
+
   void _setTimelineEvents(Block block, Iterable<TimelineEvent> events) {
     block.content[timelineEventsKey] = [for (final event in events) event.toJson()];
     updateBlock(block);

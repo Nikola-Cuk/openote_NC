@@ -49,6 +49,9 @@ class TimelineEventDetails {
     this.showNote = false,
     this.showLocation = false,
     this.showUrl = false,
+    this.showResizeHandle = false,
+    this.width,
+    this.height,
   });
 
   final String category;
@@ -57,6 +60,11 @@ class TimelineEventDetails {
   final bool bold;
   final String note, location, url;
   final bool showTitle, showNote, showLocation, showUrl;
+  final bool showResizeHandle;
+  final double? width, height;
+
+  TimelineEventDetails withSize(double width, double height) =>
+      TimelineEventDetails.fromJson({...toJson(), 'width': width, 'height': height});
 
   Map<String, dynamic> toJson() => {
     if (category.isNotEmpty) 'category': category,
@@ -72,12 +80,19 @@ class TimelineEventDetails {
     if (showNote) 'showNote': true,
     if (showLocation) 'showLocation': true,
     if (showUrl) 'showUrl': true,
+    if (showResizeHandle) 'showResizeHandle': true,
+    if (width != null) 'width': width,
+    if (height != null) 'height': height,
   };
 
   factory TimelineEventDetails.fromJson(Object? raw) {
     if (raw is! Map) return const TimelineEventDetails();
     String string(String key) => raw[key] is String ? raw[key] as String : '';
     String? color(String key) => raw[key] is String ? raw[key] as String : null;
+    double? dimension(String key, double min, double max) {
+      final value = raw[key];
+      return value is num && value.isFinite ? value.toDouble().clamp(min, max) : null;
+    }
     return TimelineEventDetails(
       category: string('category'),
       shape: TimelineShape.values.asNameMap()[raw['shape']] ?? TimelineShape.rectangle,
@@ -92,6 +107,9 @@ class TimelineEventDetails {
       showNote: raw['showNote'] == true,
       showLocation: raw['showLocation'] == true,
       showUrl: raw['showUrl'] == true,
+      showResizeHandle: raw['showResizeHandle'] == true,
+      width: dimension('width', 72, 480),
+      height: dimension('height', 56, 280),
     );
   }
 }
