@@ -95,7 +95,11 @@ void main() {
 
     app.setTotalCommanderPath(r'C:\Total Commander\TOTALCMD64.EXE');
     app.setLocalFolderManager(LocalFolderManager.totalCommander);
-    expect(repo.getSetting('localFolderManager'), 'totalCommander');
-    expect(repo.getSetting('totalCommanderPath'), r'C:\Total Commander\TOTALCMD64.EXE');
+    final reopened = (await tester.runAsync(() async {
+      await repo.flushWorkspace();
+      return Repository.openAt(dir);
+    }))!;
+    expect(reopened.getSetting('localFolderManager'), 'totalCommander');
+    expect(reopened.getSetting('totalCommanderPath'), r'C:\Total Commander\TOTALCMD64.EXE');
   });
 }

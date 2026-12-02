@@ -451,7 +451,8 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                     app.totalCommanderPath.isEmpty ? l.settingsTotalCommanderPicker : app.totalCommanderPath,
                     () async {
                       final executable = await openFile(acceptedTypeGroups: [
-                        const XTypeGroup(label: 'EXE', extensions: ['exe']),
+                        XTypeGroup(label: l.settingsTotalCommanderExecutable,
+                          extensions: const ['exe']),
                       ]);
                       if (mounted && executable != null) {
                         setState(() => app.setTotalCommanderPath(executable.path));
