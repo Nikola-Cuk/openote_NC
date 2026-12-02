@@ -166,6 +166,7 @@
   "insertTable": "表格",
   "insertTableFromFile": "来自文件",
   "insertTableFromFileTip": "CSV 或 Excel",
+  "insertIntoFrame": "插入到框架",
   "insertTextBox": "文本框",
   "insertVideo": "视频",
   "insertVideoTip": "课堂录像，或任意网页链接",

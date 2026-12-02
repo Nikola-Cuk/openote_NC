@@ -7,6 +7,7 @@ import '../markdown/md_render.dart';
 import '../markdown/md_syntax.dart';
 import '../core/focus_claim.dart';
 import '../core/ids.dart';
+import '../l10n/l10n.dart';
 import '../update/app_update.dart' show kAppVersion;
 import '../model/inline_atom.dart';
 import '../model/models.dart';
@@ -1654,7 +1655,9 @@ class _LiveMarkdownSession extends OnoteEditSession {
         return onoteTextContextMenu(
             context, editable, [
               if (host != null && app.canInsertIntoFrame(host))
-                ContextMenuButtonItem(label: 'Insert into frame…', onPressed: () {
+                ContextMenuButtonItem(
+                  label: '${Localizations.of<L>(context, L)?.insertIntoFrame ?? 'Insert into frame'}…',
+                  onPressed: () {
                   final parent = _lastContext;
                   if (parent == null || !parent.mounted) return;
                   editable.hideToolbar();

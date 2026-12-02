@@ -639,6 +639,9 @@ class LFr extends L {
   String get insertTableFromFileTip => 'CSV ou Excel';
 
   @override
+  String get insertIntoFrame => 'Insérer dans le cadre';
+
+  @override
   String get insertTextBox => 'Zone';
 
   @override

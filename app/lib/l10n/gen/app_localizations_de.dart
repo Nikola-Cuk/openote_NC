@@ -641,6 +641,9 @@ class LDe extends L {
   String get insertTableFromFileTip => 'CSV oder Excel';
 
   @override
+  String get insertIntoFrame => 'In Rahmen einfügen';
+
+  @override
   String get insertTextBox => 'Textfeld';
 
   @override

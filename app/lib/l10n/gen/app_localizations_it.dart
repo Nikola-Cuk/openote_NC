@@ -640,6 +640,9 @@ class LIt extends L {
   String get insertTableFromFileTip => 'CSV o Excel';
 
   @override
+  String get insertIntoFrame => 'Inserisci nella cornice';
+
+  @override
   String get insertTextBox => 'Casella';
 
   @override

@@ -1103,6 +1103,12 @@ abstract class L {
   /// **'CSV or Excel'**
   String get insertTableFromFileTip;
 
+  /// Dialog title and menu action for adding a control inside a shared canvas frame.
+  ///
+  /// In en, this message translates to:
+  /// **'Insert into frame'**
+  String get insertIntoFrame;
+
   /// Insert item: a box to type in. One noun, the one a fifteen-year-old would use.
   ///
   /// In en, this message translates to:

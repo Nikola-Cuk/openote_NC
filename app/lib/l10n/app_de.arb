@@ -166,6 +166,7 @@
   "insertTable": "Tabelle",
   "insertTableFromFile": "Aus einer Datei",
   "insertTableFromFileTip": "CSV oder Excel",
+  "insertIntoFrame": "In Rahmen einfügen",
   "insertTextBox": "Textfeld",
   "insertVideo": "Video",
   "insertVideoTip": "Eine Vorlesungsaufnahme oder irgendein Weblink",

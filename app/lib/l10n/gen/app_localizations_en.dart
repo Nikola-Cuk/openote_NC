@@ -640,6 +640,9 @@ class LEn extends L {
   String get insertTableFromFileTip => 'CSV or Excel';
 
   @override
+  String get insertIntoFrame => 'Insert into frame';
+
+  @override
   String get insertTextBox => 'Text box';
 
   @override

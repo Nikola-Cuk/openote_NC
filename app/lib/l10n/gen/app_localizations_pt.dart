@@ -638,6 +638,9 @@ class LPt extends L {
   String get insertTableFromFileTip => 'CSV ou Excel';
 
   @override
+  String get insertIntoFrame => 'Inserir no quadro';
+
+  @override
   String get insertTextBox => 'Caixa';
 
   @override

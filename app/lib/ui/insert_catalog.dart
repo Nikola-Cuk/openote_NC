@@ -235,7 +235,7 @@ Future<void> showInsertIntoFrame(BuildContext context, AppState app, Block host)
   ];
   final choice = await showOnoteDialog<InsertItem>(context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Insert into frame'),
+      title: Text(l.insertIntoFrame),
       content: SizedBox(width: 340, child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final item in items)

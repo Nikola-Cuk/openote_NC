@@ -618,6 +618,9 @@ class LZh extends L {
   String get insertTableFromFileTip => 'CSV 或 Excel';
 
   @override
+  String get insertIntoFrame => '插入到框架';
+
+  @override
   String get insertTextBox => '文本框';
 
   @override

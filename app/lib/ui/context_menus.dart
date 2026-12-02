@@ -264,7 +264,8 @@ Future<void> showBlockMenu(BuildContext context, AppState app, Block b,
       // the menu is a row everything else has to be read past. The same
       // reasoning already kept "Text box" off this menu and, later, off the
       // Insert ribbon.
-      _item('insert-frame', Icons.add_box_outlined, 'Insert into frame…',
+      _item('insert-frame', Icons.add_box_outlined,
+          '${Localizations.of<L>(context, L)?.insertIntoFrame ?? 'Insert into frame'}…',
           enabled: app.canInsertIntoFrame(b)),
       _item('copy', Icons.copy_outlined, 'Copy', shortcut: 'Ctrl+C'),
       _item('cut', Icons.cut_outlined, 'Cut',

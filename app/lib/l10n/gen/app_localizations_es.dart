@@ -640,6 +640,9 @@ class LEs extends L {
   String get insertTableFromFileTip => 'CSV o Excel';
 
   @override
+  String get insertIntoFrame => 'Insertar en el marco';
+
+  @override
   String get insertTextBox => 'Cuadro';
 
   @override
