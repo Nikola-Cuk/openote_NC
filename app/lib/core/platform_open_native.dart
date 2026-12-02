@@ -17,6 +17,41 @@ bool platformFileExists(String path) => File(path).existsSync();
 
 bool platformDirectoryExists(String path) => Directory(path).existsSync();
 
+Future<bool?> platformLocalPathIsDirectory(String target) async {
+  if (!Platform.isWindows) return null;
+  try {
+    return switch (await FileSystemEntity.type(target)) {
+      FileSystemEntityType.file => false,
+      FileSystemEntityType.directory => true,
+      _ => null,
+    };
+  } on FileSystemException {
+    return null;
+  }
+}
+
+Future<bool> _openFileManager(String executable, List<String> arguments) async {
+  try {
+    if (!Platform.isWindows || !await File(executable).exists()) return false;
+    await Process.start(executable, arguments,
+      runInShell: false, mode: ProcessStartMode.detached);
+    return true;
+  } on ProcessException {
+    return false;
+  } on FileSystemException {
+    return false;
+  }
+}
+
+Future<bool> platformOpenInExplorer(String target) async {
+  final windows = Platform.environment['SystemRoot'];
+  if (windows == null) return false;
+  return _openFileManager('$windows\\explorer.exe', [target]);
+}
+
+Future<bool> platformOpenInTotalCommander(String executable, String target) =>
+    _openFileManager(executable, ['/O', '/L=$target']);
+
 Future<bool> platformHandOff(String target) async {
   try {
     if (Platform.isWindows) return _shellExecute(target);

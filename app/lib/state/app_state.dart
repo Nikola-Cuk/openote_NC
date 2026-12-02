@@ -59,6 +59,7 @@ import '../sync/git_sync.dart';
 import '../editor/inline_table.dart' show tableColumnWidths;
 import '../editor/list_editing.dart';
 import '../core/pen_buttons.dart';
+import '../core/local_paths.dart';
 import '../markdown/md_syntax.dart';
 import '../api/mcp_connect.dart';
 import '../api/mcp_server.dart';
@@ -4649,6 +4650,22 @@ class AppState extends ChangeNotifier
   bool navCollapsed = false; // the whole navigator as a 44px rail
   PageNavigationLayout pageNavigationLayout = PageNavigationLayout.topTabs;
   SectionNavigationLayout sectionNavigationLayout = SectionNavigationLayout.menu;
+  LocalFolderManager localFolderManager = LocalFolderManager.explorer;
+  String totalCommanderPath = '';
+
+  void setLocalFolderManager(LocalFolderManager manager) {
+    if (localFolderManager == manager) return;
+    localFolderManager = manager;
+    _repo.setSetting('localFolderManager', manager.name);
+    notifyListeners();
+  }
+
+  void setTotalCommanderPath(String path) {
+    if (totalCommanderPath == path) return;
+    totalCommanderPath = path;
+    _repo.setSetting('totalCommanderPath', path);
+    notifyListeners();
+  }
 
   void setPageNavigationLayout(PageNavigationLayout layout) {
     if (pageNavigationLayout == layout) return;
@@ -8028,6 +8045,11 @@ class AppState extends ChangeNotifier
     sectionNavigationLayout = SectionNavigationLayout.values.asNameMap()[
             _repo.getSetting('sectionNavigationLayout')] ??
         SectionNavigationLayout.menu;
+    localFolderManager = LocalFolderManager.values.asNameMap()[
+            _repo.getSetting('localFolderManager')] ??
+        LocalFolderManager.explorer;
+    final commander = _repo.getSetting('totalCommanderPath');
+    totalCommanderPath = commander is String ? commander : '';
     final nsc = _repo.getSetting('navSectionsCollapsed');
     if (nsc is bool) navSectionsCollapsed = nsc;
     final lcl = _repo.getSetting('lastCodeLanguage');
@@ -9761,6 +9783,14 @@ class AppState extends ChangeNotifier
     if (event == null || !event.details.showResizeHandle) return;
     saveTimelineEvent(block, TimelineEvent(id: id, title: event.title, day: event.day,
         details: event.details.withSize(size.width, size.height)));
+  }
+
+  void moveTimelineEvent(Block block, String id, Offset offset) {
+    if (!canEditTimeline(block)) return;
+    final event = TimelineEvent.of(block).where((event) => event.id == id).firstOrNull;
+    if (event == null || !event.details.showResizeHandle) return;
+    saveTimelineEvent(block, TimelineEvent(id: id, title: event.title, day: event.day,
+        details: event.details.withOffset(offset.dx, offset.dy)));
   }
 
   void _setTimelineEvents(Block block, Iterable<TimelineEvent> events) {

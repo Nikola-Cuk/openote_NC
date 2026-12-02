@@ -485,5 +485,9 @@
   "updateInstallYourself": "Você vai precisar baixar e instalar você mesmo.",
   "updateNotNow": "Agora não",
   "updateNow": "Atualizar agora",
-  "updateDownload": "Baixar"
+  "updateDownload": "Baixar",
+  "settingsLocalFolderManager": "Abrir pastas locais com",
+  "settingsFileExplorer": "Explorador de Arquivos",
+  "settingsTotalCommanderExecutable": "Executável do Total Commander",
+  "settingsTotalCommanderPicker": "Escolher o arquivo .exe do Total Commander"
 }

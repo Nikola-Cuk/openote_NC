@@ -2325,5 +2325,21 @@
   "updateDownload": "Download",
   "@updateDownload": {
     "description": "Opens openote.org, which offers the right file for the visitor’s system. Carries an open-in-new icon."
+  },
+  "settingsLocalFolderManager": "Open local folders with",
+  "@settingsLocalFolderManager": {
+    "description": "Label for the app used to open folders from notes on Windows."
+  },
+  "settingsFileExplorer": "File Explorer",
+  "@settingsFileExplorer": {
+    "description": "Name of the Windows file manager."
+  },
+  "settingsTotalCommanderExecutable": "Total Commander executable",
+  "@settingsTotalCommanderExecutable": {
+    "description": "Setting for selecting the installed Total Commander executable."
+  },
+  "settingsTotalCommanderPicker": "Choose the Total Commander .exe",
+  "@settingsTotalCommanderPicker": {
+    "description": "Hint shown before a Total Commander executable is selected."
   }
 }

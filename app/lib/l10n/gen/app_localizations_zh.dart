@@ -1660,4 +1660,16 @@ class LZh extends L {
 
   @override
   String get updateDownload => '前往下载';
+
+  @override
+  String get settingsLocalFolderManager => '打开本地文件夹的程序';
+
+  @override
+  String get settingsFileExplorer => '文件资源管理器';
+
+  @override
+  String get settingsTotalCommanderExecutable => 'Total Commander 可执行文件';
+
+  @override
+  String get settingsTotalCommanderPicker => '选择 Total Commander 的 .exe 文件';
 }

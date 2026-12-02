@@ -485,5 +485,9 @@
   "updateInstallYourself": "Dovrai scaricarla e installarla tu.",
   "updateNotNow": "Non ora",
   "updateNow": "Aggiorna ora",
-  "updateDownload": "Scarica"
+  "updateDownload": "Scarica",
+  "settingsLocalFolderManager": "Apri cartelle locali con",
+  "settingsFileExplorer": "Esplora file",
+  "settingsTotalCommanderExecutable": "Eseguibile di Total Commander",
+  "settingsTotalCommanderPicker": "Scegli il file .exe di Total Commander"
 }

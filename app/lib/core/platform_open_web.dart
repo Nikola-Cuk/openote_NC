@@ -19,6 +19,12 @@ bool platformFileExists(String path) => false;
 
 bool platformDirectoryExists(String path) => false;
 
+Future<bool?> platformLocalPathIsDirectory(String target) async => null;
+
+Future<bool> platformOpenInExplorer(String target) async => false;
+
+Future<bool> platformOpenInTotalCommander(String executable, String target) async => false;
+
 Future<bool> platformHandOff(String target) async {
   // `noopener` because the opened page must not get a handle on this one.
   // Reached from note text, and note text is untrusted — the same reason

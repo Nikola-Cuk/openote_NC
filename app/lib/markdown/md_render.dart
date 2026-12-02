@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 
 import '../core/picture_bytes.dart';
 import '../core/platform_open.dart';
+import '../core/local_paths.dart';
+import '../ui/local_path_links.dart';
 import '../model/tags.dart';
 import '../editor/inline_math_editor.dart';
 import '../math/math_view.dart';
@@ -876,10 +878,27 @@ void _inlineInto(
   // Plain text at the top level carries no style of its own, exactly as it
   // always has; inside a run it carries the run's.
   TextSpan plain(String t) => TextSpan(text: t, style: depth == 0 ? null : acc);
+  void appendPlain(String chunk) {
+    if (within.contains(MdInline.extLink)) {
+      spans.add(plain(chunk));
+      return;
+    }
+    var start = 0;
+    for (final path in localPathsIn(chunk)) {
+      if (path.start > start) spans.add(plain(chunk.substring(start, path.start)));
+      spans.add(WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: LocalPathLink(target: path.target,
+          label: chunk.substring(path.start, path.end), style: resolved),
+      ));
+      start = path.end;
+    }
+    if (start < chunk.length) spans.add(plain(chunk.substring(start)));
+  }
   var last = 0;
   for (final m in mdInlineRe.allMatches(text)) {
     if (m.start > last) {
-      spans.add(plain(text.substring(last, m.start)));
+      appendPlain(text.substring(last, m.start));
     }
     // One classifier, shared with the live editor (markdown/md_syntax.dart),
     // so reading and writing can never disagree about what a run of text is.
@@ -990,6 +1009,14 @@ void _inlineInto(
           ),
         ));
       case MdInline.extLink:
+        final path = localPathTarget(c.target!);
+        if (path != null) {
+          spans.add(WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: LocalPathLink(target: path, label: c.label!, style: resolved),
+          ));
+          break;
+        }
         final ink = dark ? OnoteColors.ink300 : OnoteColors.ink600;
         // The words go through the same walk, one level down, so a word
         // bolded inside a link is bold — the editor draws it that way.
@@ -1043,7 +1070,7 @@ void _inlineInto(
     last = m.end;
   }
   if (last < text.length) {
-    spans.add(plain(text.substring(last)));
+    appendPlain(text.substring(last));
   }
 }
 

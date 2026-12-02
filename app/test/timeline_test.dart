@@ -157,6 +157,8 @@ void main() {
     expect(separator.left, greaterThan(t.getRect(firstCard).right));
     expect(separator.right, lessThan(t.getRect(secondCard).left));
     final footer = keyed('timeline-period-label', second);
+    expect(t.widget<Text>(footer).data, '02.12.2026');
+    expect(t.widget<Text>(keyed('event-date', second)).data, '02.12.2026');
     final trackBody = find.byKey(const ValueKey('timeline-track-body'));
     final footerY = t.getTopLeft(footer).dy;
     expect(footerY, greaterThanOrEqualTo(t.getRect(trackBody).bottom));
@@ -174,6 +176,17 @@ void main() {
     final setting = find.byKey(const ValueKey('timeline-show-resize-handle'));
     await t.ensureVisible(setting);
     await t.tap(setting);
+    final horizontal = find.byKey(const ValueKey('timeline-horizontal-alignment'));
+    await t.ensureVisible(horizontal);
+    await t.tap(horizontal);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Right').last);
+    await t.pumpAndSettle();
+    final vertical = find.byKey(const ValueKey('timeline-vertical-alignment'));
+    await t.tap(vertical);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Top').last);
+    await t.pumpAndSettle();
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     expect(handle, findsOneWidget);
@@ -188,12 +201,32 @@ void main() {
     final reduced = t.getSize(firstCard);
     expect(reduced.width, lessThan(enlarged.width));
     expect(reduced.height, lessThan(enlarged.height));
+    expect(t.widget<Align>(keyed('timeline-content-alignment', first)).alignment,
+        Alignment.topRight);
+    final point = keyed('timeline-point', first);
+    final beforeMove = t.getCenter(firstCard);
+    final axisX = t.getCenter(point).dx;
+    final distanceFromAxis = t.getCenter(point).dy - beforeMove.dy;
+    final mouse = await t.startGesture(beforeMove, kind: PointerDeviceKind.mouse);
+    await mouse.moveBy(const Offset(60, -16));
+    await t.pump();
+    await mouse.up();
+    await t.pumpAndSettle();
+    expect(t.getCenter(firstCard).dx, closeTo(beforeMove.dx + 60, 1));
+    expect(t.getCenter(point).dy - t.getCenter(firstCard).dy,
+        closeTo(distanceFromAxis + 16, 1));
+    expect(t.getCenter(point).dx, axisX);
+    expect(find.byKey(const ValueKey('timeline-event-connectors')), findsOneWidget);
     await t.runAsync(app.flushSave);
     final saved = repo.readPage(app.notebookId!, app.pageId!).blocks.single;
     final stored = TimelineEvent.of(saved).first.details;
     expect(stored.showResizeHandle, isTrue);
     expect(stored.width, reduced.width);
     expect(stored.height, reduced.height);
+    expect(stored.offsetX, closeTo(60, 1));
+    expect(stored.offsetY, closeTo(-16, 1));
+    expect(stored.horizontal, TimelineHorizontal.right);
+    expect(stored.vertical, TimelineVertical.top);
 
     Future<void> zoom(String choice) async {
       await t.tap(find.byTooltip('Timeline zoom'));

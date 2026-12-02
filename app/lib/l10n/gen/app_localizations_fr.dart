@@ -1730,4 +1730,16 @@ class LFr extends L {
 
   @override
   String get updateDownload => 'Télécharger';
+
+  @override
+  String get settingsLocalFolderManager => 'Ouvrir les dossiers locaux avec';
+
+  @override
+  String get settingsFileExplorer => 'Explorateur de fichiers';
+
+  @override
+  String get settingsTotalCommanderExecutable => 'Exécutable de Total Commander';
+
+  @override
+  String get settingsTotalCommanderPicker => 'Choisir le fichier .exe de Total Commander';
 }

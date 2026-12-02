@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'local_paths.dart';
 
 // The platform call lives in the native half; the web half opens a URL in a
 // tab and answers false for local paths, which is already what this class
@@ -23,9 +24,7 @@ import 'platform_open_native.dart'
 abstract final class PlatformOpen {
   /// Schemes we are willing to hand to the OS from *note content*.
   ///
-  /// An allow-list, not a deny-list, for the reason above. In particular
-  /// `file:` is excluded: a link in a note must not be able to launch a local
-  /// executable.
+  /// Local file links go through the separate path and confirmation flow.
   static const _allowedSchemes = {'http', 'https', 'mailto'};
 
   /// True when [raw] is a link we will open. Anything else is rendered as plain
@@ -93,6 +92,32 @@ abstract final class PlatformOpen {
     if (!platformDirectoryExists(path)) return false;
     return _handOff(path);
   }
+
+  /// Returns true for a directory, false for a file, and null if unavailable.
+  static Future<bool?> localPathIsDirectory(String raw) async {
+    final path = localPathTarget(raw);
+    if (path == null) return null;
+    return await (debugLocalPathIsDirectory ?? platformLocalPathIsDirectory)(path);
+  }
+
+  /// Open a pasted local path after the link UI has handled confirmation.
+  static Future<bool> localPath(String raw, {
+    required bool directory,
+    String? totalCommander,
+  }) async {
+    final path = localPathTarget(raw);
+    if (path == null || await localPathIsDirectory(path) != directory) return false;
+    if (directory && totalCommander != null) {
+      final launcher = localPathTarget(totalCommander);
+      if (launcher == null || !launcher.toLowerCase().endsWith('.exe')) return false;
+      return platformOpenInTotalCommander(launcher, path);
+    }
+    if (directory && debugHandOff == null) return platformOpenInExplorer(path);
+    return _handOff(path);
+  }
+
+  @visibleForTesting
+  static Future<bool?> Function(String target)? debugLocalPathIsDirectory;
 
   /// **Test seam: what to do once a guard has passed.**
   ///

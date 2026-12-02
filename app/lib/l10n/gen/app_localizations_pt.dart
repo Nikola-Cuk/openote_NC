@@ -1724,4 +1724,16 @@ class LPt extends L {
 
   @override
   String get updateDownload => 'Baixar';
+
+  @override
+  String get settingsLocalFolderManager => 'Abrir pastas locais com';
+
+  @override
+  String get settingsFileExplorer => 'Explorador de Arquivos';
+
+  @override
+  String get settingsTotalCommanderExecutable => 'Executável do Total Commander';
+
+  @override
+  String get settingsTotalCommanderPicker => 'Escolher o arquivo .exe do Total Commander';
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kMiddleMouseButton;
 import 'package:flutter/material.dart';
+import '../ui/local_path_links.dart';
 
 import 'diagram_links.dart';
 import 'package:flutter/services.dart';
@@ -817,7 +818,7 @@ class _BlockViewState extends State<BlockView> {
       container: true,
       label: _a11yLabel(),
       selected: selected,
-      child: content,
+      child: LocalPathScope(app: app, child: content),
     );
 
     // While an ink tool is active, blocks are inert — the pen draws OVER

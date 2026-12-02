@@ -485,5 +485,9 @@
   "updateInstallYourself": "你需要自己下载并安装。",
   "updateNotNow": "暂不更新",
   "updateNow": "立即更新",
-  "updateDownload": "前往下载"
+  "updateDownload": "前往下载",
+  "settingsLocalFolderManager": "打开本地文件夹的程序",
+  "settingsFileExplorer": "文件资源管理器",
+  "settingsTotalCommanderExecutable": "Total Commander 可执行文件",
+  "settingsTotalCommanderPicker": "选择 Total Commander 的 .exe 文件"
 }

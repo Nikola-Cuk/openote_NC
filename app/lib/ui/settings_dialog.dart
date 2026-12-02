@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../core/local_paths.dart';
 import '../core/platform_open.dart';
 import '../core/pen_buttons.dart';
 import '../l10n/l10n.dart';
@@ -435,6 +437,27 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 hint: l.settingsTouchDrawingHint),
           ],
         _Group.connections => [
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) ...[
+              _row(l.settingsLocalFolderManager, _choice(
+                LocalFolderManager.values, app.localFolderManager,
+                (manager) => setState(() => app.setLocalFolderManager(manager)),
+                (manager) => switch (manager) {
+                  LocalFolderManager.explorer => l.settingsFileExplorer,
+                  LocalFolderManager.totalCommander => 'Total Commander',
+                },
+              )),
+              if (app.localFolderManager == LocalFolderManager.totalCommander)
+                _door(Icons.folder_open_outlined, l.settingsTotalCommanderExecutable,
+                    app.totalCommanderPath.isEmpty ? l.settingsTotalCommanderPicker : app.totalCommanderPath,
+                    () async {
+                      final executable = await openFile(acceptedTypeGroups: [
+                        const XTypeGroup(label: 'EXE', extensions: ['exe']),
+                      ]);
+                      if (mounted && executable != null) {
+                        setState(() => app.setTotalCommanderPath(executable.path));
+                      }
+                    }),
+            ],
             _door(Icons.badge_outlined, authorProfileTitle,
                 app.authorFullName, () async {
                   await showAuthorProfile(context, app);

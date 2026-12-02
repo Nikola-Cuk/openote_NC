@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../ui/local_path_links.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
@@ -1152,6 +1153,7 @@ class _InlineTableState extends State<InlineTable> {
   Widget _cellMenu(
       BuildContext context, EditableTextState field, int r, int c) {
     final l = L.of(context);
+    final app = LocalPathScope.maybeOf(context);
     ContextMenuButtonItem item(String label, bool enabled, VoidCallback act) =>
         ContextMenuButtonItem(
           label: label,
@@ -1197,6 +1199,7 @@ class _InlineTableState extends State<InlineTable> {
         if (linkSiteAt(_ctls[r][c].text, _ctls[r][c].selection) case final site
             when site.ok && site.isEdit)
           item(l.linkEdit, true, () => _onLink(r, c)),
+        if (app != null) ...localPathMenuItems(context, app, field),
         ...field.contextMenuButtonItems,
       ],
     );

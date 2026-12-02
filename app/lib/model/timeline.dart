@@ -5,6 +5,11 @@ const timelineEventsKey = 'events';
 const timelineDefaultSize = (width: 720.0, height: 350.0);
 
 const timelineCategoriesKey = 'categories';
+
+String timelineDateLabel(DateTime day) =>
+    '${day.day.toString().padLeft(2, '0')}.'
+    '${day.month.toString().padLeft(2, '0')}.'
+    '${day.year.toString().padLeft(4, '0')}';
 const defaultTimelineCategories = [
   'New feature',
   'Milestone',
@@ -34,6 +39,10 @@ enum TimelineShape {
   final String label;
 }
 
+enum TimelineHorizontal { left, center, right }
+
+enum TimelineVertical { top, center, bottom }
+
 class TimelineEventDetails {
   const TimelineEventDetails({
     this.category = '',
@@ -52,6 +61,10 @@ class TimelineEventDetails {
     this.showResizeHandle = false,
     this.width,
     this.height,
+    this.offsetX = 0,
+    this.offsetY = 0,
+    this.horizontal = TimelineHorizontal.center,
+    this.vertical = TimelineVertical.center,
   });
 
   final String category;
@@ -62,9 +75,15 @@ class TimelineEventDetails {
   final bool showTitle, showNote, showLocation, showUrl;
   final bool showResizeHandle;
   final double? width, height;
+  final double offsetX, offsetY;
+  final TimelineHorizontal horizontal;
+  final TimelineVertical vertical;
 
   TimelineEventDetails withSize(double width, double height) =>
       TimelineEventDetails.fromJson({...toJson(), 'width': width, 'height': height});
+
+  TimelineEventDetails withOffset(double x, double y) =>
+      TimelineEventDetails.fromJson({...toJson(), 'offsetX': x, 'offsetY': y});
 
   Map<String, dynamic> toJson() => {
     if (category.isNotEmpty) 'category': category,
@@ -83,6 +102,10 @@ class TimelineEventDetails {
     if (showResizeHandle) 'showResizeHandle': true,
     if (width != null) 'width': width,
     if (height != null) 'height': height,
+    if (offsetX != 0) 'offsetX': offsetX,
+    if (offsetY != 0) 'offsetY': offsetY,
+    if (horizontal != TimelineHorizontal.center) 'horizontal': horizontal.name,
+    if (vertical != TimelineVertical.center) 'vertical': vertical.name,
   };
 
   factory TimelineEventDetails.fromJson(Object? raw) {
@@ -110,6 +133,12 @@ class TimelineEventDetails {
       showResizeHandle: raw['showResizeHandle'] == true,
       width: dimension('width', 72, 480),
       height: dimension('height', 56, 280),
+      offsetX: dimension('offsetX', -2000, 2000) ?? 0,
+      offsetY: dimension('offsetY', -2000, 2000) ?? 0,
+      horizontal: TimelineHorizontal.values.asNameMap()[raw['horizontal']] ??
+          TimelineHorizontal.center,
+      vertical: TimelineVertical.values.asNameMap()[raw['vertical']] ??
+          TimelineVertical.center,
     );
   }
 }

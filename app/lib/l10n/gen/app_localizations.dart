@@ -2447,6 +2447,30 @@ abstract class L {
   /// **'Menu'**
   String get settingsSectionNavigationMenu;
 
+  /// Label for the app used to open folders from notes on Windows.
+  ///
+  /// In en, this message translates to:
+  /// **'Open local folders with'**
+  String get settingsLocalFolderManager;
+
+  /// Name of the Windows file manager.
+  ///
+  /// In en, this message translates to:
+  /// **'File Explorer'**
+  String get settingsFileExplorer;
+
+  /// Setting for selecting the installed Total Commander executable.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Commander executable'**
+  String get settingsTotalCommanderExecutable;
+
+  /// Hint shown before a Total Commander executable is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the Total Commander .exe'**
+  String get settingsTotalCommanderPicker;
+
   /// Row label: light, dark, or follow the computer.
   ///
   /// In en, this message translates to:

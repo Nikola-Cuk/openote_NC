@@ -1,14 +1,17 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show EagerGestureRecognizer, kPrimaryButton;
+import 'package:flutter/gestures.dart'
+    show DragStartBehavior, EagerGestureRecognizer, kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/platform_open.dart';
+import '../core/local_paths.dart';
 import '../model/models.dart';
 import '../model/timeline.dart';
 import '../state/app_state.dart';
 import '../ui/color_picker.dart';
+import '../ui/local_path_links.dart';
 import '../ui/onote_dialog.dart';
 import '../ui/reminder_time_picker.dart';
 
@@ -139,6 +142,27 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   Size? _resizeStartSize;
   Offset? _resizeStartPointer;
   int? _resizePointer;
+  String? _movingEvent;
+  Offset? _moveStart;
+  Offset? _movePreview;
+
+  Offset _eventOffset(TimelineEvent event) =>
+      _movingEvent == event.id && _movePreview != null
+          ? _movePreview!
+          : Offset(event.details.offsetX, event.details.offsetY);
+
+  void _finishMove({required bool save}) {
+    final id = _movingEvent;
+    final offset = _movePreview;
+    if (save && id != null && offset != null) {
+      app.moveTimelineEvent(block, id, offset);
+    }
+    setState(() {
+      _movingEvent = null;
+      _moveStart = null;
+      _movePreview = null;
+    });
+  }
 
   Size _eventSize(TimelineEvent event) {
     if (_resizingEvent == event.id && _resizePreview != null) return _resizePreview!;
@@ -183,7 +207,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   String _periodLabel(BuildContext context, DateTime day) {
     if (_zoom <= .32) return day.year.toString();
     if (_zoom <= .60) return DateFormat.yMMM(Localizations.localeOf(context).toString()).format(day);
-    return MaterialLocalizations.of(context).formatCompactDate(day);
+    return timelineDateLabel(day);
   }
 
   double _dayPosition(List<TimelineEvent> events, DateTime day) {
@@ -289,6 +313,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final initial = _focusedDay ?? events.first.day;
     final day = await showDatePicker(
       context: context,
+      calendarDelegate: const _TimelineCalendar(),
       initialDate: initial.isBefore(first) ? first : (initial.isAfter(last) ? last : initial),
       firstDate: first,
       lastDate: last,
@@ -362,11 +387,25 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final colors = Theme.of(context).colorScheme;
     final centers = _centers(events);
     final sizes = events.map((event) => _eventSize(event) * _zoom).toList();
-    final width = math.max(constraints.maxWidth, centers.last + sizes.last.width / 2 + 10);
     final maxCardHeight = sizes.map((size) => size.height).reduce(math.max);
     const labelBand = 24.0;
-    final height = math.max(constraints.maxHeight - labelBand, 2 * (maxCardHeight + 32));
-    final middle = height / 2;
+    final baseMiddle =
+        math.max((constraints.maxHeight - labelBand) / 2, maxCardHeight + 32);
+    final positions = [
+      for (var i = 0; i < events.length; i++)
+        Rect.fromLTWH(
+          math.max(8.0, centers[i] - sizes[i].width / 2 + _eventOffset(events[i]).dx * _zoom),
+          (i.isEven ? -23 - sizes[i].height : 23) + _eventOffset(events[i]).dy * _zoom,
+          sizes[i].width,
+          sizes[i].height,
+        ),
+    ];
+    final middle = math.max(baseMiddle, 8 - positions.map((r) => r.top).reduce(math.min));
+    final height = middle + math.max(baseMiddle, 8 + positions.map((r) => r.bottom).reduce(math.max));
+    final width = math.max(
+      math.max(constraints.maxWidth, centers.last + sizes.last.width / 2 + 10),
+      positions.map((r) => r.right).reduce(math.max) + 10,
+    );
     final pointSize = 30.0 * _zoom.clamp(.45, 1.0);
     final gotoX = _focusedDay == null ? null : _dayPosition(events, _focusedDay!);
     final periods = _periods(context, events, centers, width);
@@ -409,22 +448,34 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                       top: middle - 1,
                       child: Container(height: 2, color: colors.primary.withValues(alpha: .35)),
                     ),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          key: const ValueKey('timeline-event-connectors'),
+                          painter: _EventConnectors([
+                            for (var i = 0; i < events.length; i++)
+                              (
+                                point: Offset(centers[i], middle),
+                                card: positions[i].shift(Offset(0, middle)),
+                                color: _accent(events[i], colors).withValues(alpha: .55),
+                              ),
+                          ]),
+                        ),
+                      ),
+                    ),
                     for (var i = 0; i < events.length; i++) ...[
-                      Positioned(
+                      Positioned.fromRect(
                         key: ValueKey(events[i].id),
-                        top: i.isOdd ? middle + 23 : null,
-                        bottom: i.isEven ? height - middle + 23 : null,
-                        left: centers[i] - sizes[i].width / 2,
-                        width: sizes[i].width,
-                        height: sizes[i].height,
+                        rect: positions[i].shift(Offset(0, middle)),
                         child: _eventTile(context, events[i], editable, above: i.isEven),
                       ),
+                    ],
+                    for (var i = 0; i < events.length; i++)
                       Positioned(
                         left: centers[i] - pointSize / 2,
                         top: middle - pointSize / 2,
                         child: _eventPoint(context, events[i], editable, pointSize),
                       ),
-                    ],
                     if (gotoX != null) ...[
                       Positioned(
                         left: gotoX,
@@ -438,7 +489,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                         width: math.min(width, 120.0),
                         top: middle + 8,
                         child: IgnorePointer(child: Text(
-                          MaterialLocalizations.of(context).formatCompactDate(_focusedDay!),
+                          timelineDateLabel(_focusedDay!),
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 10, color: colors.primary),
                         )),
@@ -489,15 +540,49 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   Widget _eventTile(BuildContext context, TimelineEvent event, bool editable,
       {required bool above}) {
     final size = _eventSize(event);
+    final movable = editable && event.details.showResizeHandle;
+    Widget content = FittedBox(
+      fit: BoxFit.fill,
+      child: SizedBox.fromSize(size: size, child: _eventLabel(context, event, editable)),
+    );
+    if (movable) {
+      content = Listener(
+        onPointerDown: (pointer) {
+          if ((pointer.buttons & kPrimaryButton) != 0) {
+            app.claimedPointers.add(pointer.pointer);
+          }
+        },
+        child: MouseRegion(
+        cursor: SystemMouseCursors.move,
+        child: GestureDetector(
+          dragStartBehavior: DragStartBehavior.down,
+          onPanStart: (drag) {
+            _moveStart = _timelinePoint(drag.globalPosition);
+            _movePreview = _eventOffset(event);
+            _movingEvent = event.id;
+          },
+          onPanUpdate: (drag) {
+            final start = _moveStart;
+            if (start == null) return;
+            final delta = (_timelinePoint(drag.globalPosition) - start) / _zoom;
+            setState(() => _movePreview = Offset(
+              (event.details.offsetX + delta.dx).clamp(-2000.0, 2000.0),
+              (event.details.offsetY + delta.dy).clamp(-2000.0, 2000.0),
+            ));
+          },
+          onPanEnd: (_) => _finishMove(save: true),
+          onPanCancel: () => _finishMove(save: false),
+          child: content,
+        ),
+        ),
+      );
+    }
     return Stack(
       key: ValueKey('timeline-event-${event.id}'),
       fit: StackFit.expand,
       children: [
-        FittedBox(
-          fit: BoxFit.fill,
-          child: SizedBox.fromSize(size: size, child: _eventLabel(context, event, editable)),
-        ),
-        if (editable && event.details.showResizeHandle)
+        content,
+        if (movable)
           Positioned(
             right: 0,
             top: above ? 0 : null,
@@ -559,6 +644,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final accent = _accent(event, colors);
     final open = hasCanvas || editable;
     return Tooltip(
+      key: ValueKey('timeline-point-${event.id}'),
       message: hasCanvas ? 'Open canvas for ${event.title}' : 'Create canvas for ${event.title}',
       child: Material(
         color: hasCanvas ? accent : Color.alphaBlend(accent.withValues(alpha: .24), colors.surface),
@@ -584,7 +670,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final details = event.details;
     final reminder = app.timelineReminder(block, event);
     final hasReminder = reminder != null && !reminder.dismissed;
-    final date = MaterialLocalizations.of(context).formatMediumDate(event.day);
+    final date = timelineDateLabel(event.day);
     final accent = _accent(event, colors);
     final focused = _focusedEvent == event.id;
     final shape = _EventCardBorder(details.shape,
@@ -598,6 +684,16 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
         : EdgeInsets.symmetric(
             horizontal: details.shape == TimelineShape.parallelogram ? 23 : 9,
             vertical: 6);
+    final horizontal = switch (details.horizontal) {
+      TimelineHorizontal.left => (-1.0, CrossAxisAlignment.start, TextAlign.left, WrapAlignment.start),
+      TimelineHorizontal.center => (0.0, CrossAxisAlignment.center, TextAlign.center, WrapAlignment.center),
+      TimelineHorizontal.right => (1.0, CrossAxisAlignment.end, TextAlign.right, WrapAlignment.end),
+    };
+    final vertical = switch (details.vertical) {
+      TimelineVertical.top => -1.0,
+      TimelineVertical.center => 0.0,
+      TimelineVertical.bottom => 1.0,
+    };
     return Material(
       elevation: focused ? 3 : 1,
       color: onoteColorFromHex(details.background) ?? colors.surfaceContainer,
@@ -605,19 +701,26 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         customBorder: shape,
+        mouseCursor: editable && details.showResizeHandle ? SystemMouseCursors.move : null,
         onTap: editable ? () => _edit(event: event) : null,
         child: Padding(
           padding: padding,
-          child: SingleChildScrollView(
+          child: Align(
+            key: ValueKey('timeline-content-alignment-${event.id}'),
+            alignment: Alignment(horizontal.$1, vertical),
+            child: SingleChildScrollView(
             primary: false,
             child: DefaultTextStyle(
+              textAlign: horizontal.$3,
               style: TextStyle(fontSize: 11, color: ink,
                   fontWeight: details.bold ? FontWeight.bold : FontWeight.normal),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (_zoom > .60) Row(children: [
-                  Expanded(child: Text(date, key: ValueKey('event-date-${event.id}'),
+              child: Column(mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: horizontal.$2, children: [
+                if (_zoom > .60) Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
+                    alignment: horizontal.$4, children: [
+                  Text(date, key: ValueKey('event-date-${event.id}'),
                     maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, color: ink))),
+                    style: TextStyle(fontSize: 10, color: ink)),
                   if (hasReminder)
                     Icon(Icons.notifications_active_outlined, size: 12, color: ink),
                   if (editable && !circle && !decision)
@@ -625,12 +728,16 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                 ]) else if (hasReminder)
                   Icon(Icons.notifications_active_outlined, size: 12, color: ink),
                 if (details.showTitle)
-                  Text(event.title, key: ValueKey('event-title-${event.id}'),
+                  LocalPathText(event.title, app: app, key: ValueKey('event-title-${event.id}'),
                     style: const TextStyle(fontSize: 12)),
-                if (details.showNote && details.note.isNotEmpty) Text(details.note),
+                if (details.showNote && details.note.isNotEmpty)
+                  LocalPathText(details.note, app: app),
                 if (details.showLocation && details.location.isNotEmpty)
-                  Text(details.location),
+                  LocalPathText(details.location, app: app),
                 if (details.showUrl && details.url.isNotEmpty)
+                  if (localPathTarget(details.url) != null)
+                    LocalPathText(details.url, app: app)
+                  else
                   InkWell(
                     onTap: PlatformOpen.isOpenableUrl(details.url) ? () async {
                       final opened = await PlatformOpen.url(details.url);
@@ -644,10 +751,55 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
               ]),
             ),
           ),
+          ),
         ),
       ),
     );
   }
+}
+
+class _TimelineCalendar extends GregorianCalendarDelegate {
+  const _TimelineCalendar();
+
+  @override
+  String formatCompactDate(DateTime date, MaterialLocalizations localizations) =>
+      timelineDateLabel(date);
+
+  @override
+  String formatMediumDate(DateTime date, MaterialLocalizations localizations) =>
+      timelineDateLabel(date);
+
+  @override
+  String dateHelpText(MaterialLocalizations localizations) => 'DD.MM.YYYY';
+
+  @override
+  DateTime? parseCompactDate(String? inputString, MaterialLocalizations localizations) {
+    if (inputString == null) return null;
+    try {
+      return DateFormat('dd.MM.yyyy', 'en').parseStrict(inputString.trim());
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+class _EventConnectors extends CustomPainter {
+  const _EventConnectors(this.connectors);
+
+  final List<({Offset point, Rect card, Color color})> connectors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final connector in connectors) {
+      final paint = Paint()
+        ..color = connector.color
+        ..strokeWidth = 1.25;
+      canvas.drawLine(connector.point, connector.card.center, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EventConnectors oldDelegate) => oldDelegate.connectors != connectors;
 }
 
 class _EventCardBorder extends ShapeBorder {
@@ -739,6 +891,8 @@ class _EventDialogState extends State<_EventDialog> {
   late bool _showLocation = _original.showLocation;
   late bool _showUrl = _original.showUrl;
   late bool _showResizeHandle = _original.showResizeHandle;
+  late TimelineHorizontal _horizontal = _original.horizontal;
+  late TimelineVertical _vertical = _original.vertical;
   late DateTime _day = widget.event?.day ?? DateUtils.dateOnly(DateTime.now());
   late bool _remind = widget.startWithReminder || widget.reminderAt != null;
   late DateTime? _reminderAt =
@@ -769,6 +923,7 @@ class _EventDialogState extends State<_EventDialog> {
     final last = DateTime(2500, 12, 31);
     final selected = await showDatePicker(
       context: context,
+      calendarDelegate: const _TimelineCalendar(),
       initialDate: _day.isBefore(first) || _day.isAfter(last) ? DateTime.now() : _day,
       firstDate: first,
       lastDate: last,
@@ -810,6 +965,8 @@ class _EventDialogState extends State<_EventDialog> {
           location: _location.text.trim(), url: _url.text.trim(), showTitle: _showTitle,
           showNote: _showNote, showLocation: _showLocation, showUrl: _showUrl,
           showResizeHandle: _showResizeHandle, width: _original.width, height: _original.height,
+          offsetX: _original.offsetX, offsetY: _original.offsetY,
+          horizontal: _horizontal, vertical: _vertical,
         )),
       reminderAt: at, changeReminder: at != widget.reminderAt, remove: false,
     ));
@@ -832,6 +989,8 @@ class _EventDialogState extends State<_EventDialog> {
       Expanded(child: TextFormField(
         controller: controller, maxLines: maxLines, autofocus: requiredTitle,
         decoration: InputDecoration(labelText: label),
+        contextMenuBuilder: (context, editable) =>
+            localPathTextMenu(context, widget.app, editable),
         validator: requiredTitle ? (value) => (value ?? '').trim().isEmpty
             ? 'Enter a title for the event.' : null : null,
       )),
@@ -855,6 +1014,17 @@ class _EventDialogState extends State<_EventDialog> {
         },
       );
 
+  Widget _group(String label, List<Widget> children) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.titleMedium),
+      for (final child in children) Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: child,
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final l = MaterialLocalizations.of(context);
@@ -862,17 +1032,18 @@ class _EventDialogState extends State<_EventDialog> {
     return AlertDialog(
       title: Text(widget.event == null ? 'New timeline event' : 'Edit timeline event'),
       content: SizedBox(
-        width: 370,
+        width: 680,
         child: Form(
           key: _form,
           child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: LayoutBuilder(builder: (context, constraints) {
+              final event = _group('Event', [
               _field('Event title', _title, _showTitle,
                   (value) => setState(() => _showTitle = value), requiredTitle: true),
               ListTile(
                 leading: const Icon(Icons.event_outlined),
                 title: const Text('Timeline date'),
-                subtitle: Text(l.formatFullDate(_day)),
+                subtitle: Text(timelineDateLabel(_day)),
                 onTap: _pickDay,
               ),
               Row(children: [
@@ -889,25 +1060,6 @@ class _EventDialogState extends State<_EventDialog> {
                 IconButton(tooltip: 'Add category', onPressed: _addCategory,
                     icon: const Icon(Icons.add)),
               ]),
-              DropdownButtonFormField<TimelineShape>(
-                initialValue: _shape,
-                decoration: const InputDecoration(labelText: 'Shape'),
-                items: [for (final shape in TimelineShape.values)
-                  DropdownMenuItem(value: shape, child: Text(shape.label))],
-                onChanged: (value) { if (value != null) setState(() => _shape = value); },
-              ),
-              _colour('Event colour', _accent, (value) => setState(() => _accent = value)),
-              _colour('Shape background', _background, (value) => setState(() => _background = value)),
-              _colour('Text colour', _textColor, (value) => setState(() => _textColor = value)),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Bold text'),
-                  value: _bold, onChanged: (value) => setState(() => _bold = value)),
-              SwitchListTile(
-                key: const ValueKey('timeline-show-resize-handle'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Show resize handle'),
-                value: _showResizeHandle,
-                onChanged: (value) => setState(() => _showResizeHandle = value),
-              ),
               _field('Note', _note, _showNote, (value) => setState(() => _showNote = value), maxLines: 2),
               _field('Location', _location, _showLocation, (value) => setState(() => _showLocation = value)),
               _field('URL', _url, _showUrl, (value) => setState(() => _showUrl = value)),
@@ -924,12 +1076,74 @@ class _EventDialogState extends State<_EventDialog> {
                 ListTile(
                   leading: const Icon(Icons.notifications_outlined),
                   title: Text(at == null ? 'Set reminder date and time'
-                      : '${l.formatMediumDate(at)} · ${l.formatTimeOfDay(TimeOfDay.fromDateTime(at))}'),
+                      : '${timelineDateLabel(at)} · ${l.formatTimeOfDay(TimeOfDay.fromDateTime(at))}'),
                   subtitle: _reminderError == null ? null : Text(_reminderError!,
                       style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   onTap: _pickTime,
                 ),
-            ]),
+              ]);
+              final appearance = _group('Appearance', [
+              DropdownButtonFormField<TimelineShape>(
+                initialValue: _shape,
+                decoration: const InputDecoration(labelText: 'Shape'),
+                items: [for (final shape in TimelineShape.values)
+                  DropdownMenuItem(value: shape, child: Text(shape.label))],
+                onChanged: (value) { if (value != null) setState(() => _shape = value); },
+              ),
+              _colour('Event colour', _accent, (value) => setState(() => _accent = value)),
+              _colour('Shape background', _background, (value) => setState(() => _background = value)),
+              _colour('Text colour', _textColor, (value) => setState(() => _textColor = value)),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Bold text'),
+                  value: _bold, onChanged: (value) => setState(() => _bold = value)),
+              SwitchListTile(
+                key: const ValueKey('timeline-show-resize-handle'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Show resize handle'),
+                subtitle: const Text('Drag the card to move it.'),
+                value: _showResizeHandle,
+                onChanged: (value) => setState(() => _showResizeHandle = value),
+              ),
+              Row(children: [
+                Expanded(child: DropdownButtonFormField<TimelineHorizontal>(
+                  key: const ValueKey('timeline-horizontal-alignment'),
+                  initialValue: _horizontal,
+                  decoration: const InputDecoration(labelText: 'Horizontal alignment'),
+                  isExpanded: true,
+                  items: const [
+                    DropdownMenuItem(value: TimelineHorizontal.left, child: Text('Left')),
+                    DropdownMenuItem(value: TimelineHorizontal.center, child: Text('Center')),
+                    DropdownMenuItem(value: TimelineHorizontal.right, child: Text('Right')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _horizontal = value);
+                  },
+                )),
+                const SizedBox(width: 16),
+                Expanded(child: DropdownButtonFormField<TimelineVertical>(
+                  key: const ValueKey('timeline-vertical-alignment'),
+                  initialValue: _vertical,
+                  decoration: const InputDecoration(labelText: 'Vertical alignment'),
+                  isExpanded: true,
+                  items: const [
+                    DropdownMenuItem(value: TimelineVertical.top, child: Text('Top')),
+                    DropdownMenuItem(value: TimelineVertical.center, child: Text('Center')),
+                    DropdownMenuItem(value: TimelineVertical.bottom, child: Text('Bottom')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _vertical = value);
+                  },
+                )),
+              ]),
+              ]);
+              if (constraints.maxWidth < 540) {
+                return Column(children: [event, const SizedBox(height: 20), appearance]);
+              }
+              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: event),
+                const SizedBox(width: 24),
+                Expanded(child: appearance),
+              ]);
+            }),
           ),
         ),
       ),

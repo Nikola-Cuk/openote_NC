@@ -1732,4 +1732,16 @@ class LDe extends L {
 
   @override
   String get updateDownload => 'Herunterladen';
+
+  @override
+  String get settingsLocalFolderManager => 'Lokale Ordner öffnen mit';
+
+  @override
+  String get settingsFileExplorer => 'Datei-Explorer';
+
+  @override
+  String get settingsTotalCommanderExecutable => 'Total-Commander-Programmdatei';
+
+  @override
+  String get settingsTotalCommanderPicker => 'Total-Commander-EXE auswählen';
 }

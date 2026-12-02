@@ -1730,4 +1730,16 @@ class LIt extends L {
 
   @override
   String get updateDownload => 'Scarica';
+
+  @override
+  String get settingsLocalFolderManager => 'Apri cartelle locali con';
+
+  @override
+  String get settingsFileExplorer => 'Esplora file';
+
+  @override
+  String get settingsTotalCommanderExecutable => 'Eseguibile di Total Commander';
+
+  @override
+  String get settingsTotalCommanderPicker => 'Scegli il file .exe di Total Commander';
 }

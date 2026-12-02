@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ui/local_path_links.dart';
 import 'package:flutter/services.dart';
 
 import '../core/focus_claim.dart';
@@ -583,7 +584,8 @@ class _BoardBlockViewState extends State<BoardBlockView> {
           // Room on the right for the delete button, so a long card's text
           // never runs underneath it.
           padding: const EdgeInsets.fromLTRB(8, 7, 22, 7),
-          child: Text(text, style: const TextStyle(fontSize: 12, height: 1.3)),
+          child: LocalPathText(text, app: widget.app,
+            style: const TextStyle(fontSize: 12, height: 1.3)),
         ),
       ),
     );
@@ -639,6 +641,7 @@ class _BoardBlockViewState extends State<BoardBlockView> {
   }
 
   Widget _inlineEditor() => TextField(
+        contextMenuBuilder: (context, field) => localPathTextMenu(context, app, field),
         controller: _editCtrl,
         focusNode: _editFocus,
         // No `autofocus`: it is ignored whenever the canvas already holds

@@ -1715,4 +1715,16 @@ class LEn extends L {
 
   @override
   String get updateDownload => 'Download';
+
+  @override
+  String get settingsLocalFolderManager => 'Open local folders with';
+
+  @override
+  String get settingsFileExplorer => 'File Explorer';
+
+  @override
+  String get settingsTotalCommanderExecutable => 'Total Commander executable';
+
+  @override
+  String get settingsTotalCommanderPicker => 'Choose the Total Commander .exe';
 }

@@ -6,6 +6,7 @@ import 'store/fs.dart';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
+import 'ui/local_path_links.dart';
 
 import 'package:pdfrx/pdfrx.dart';
 
@@ -523,6 +524,7 @@ class _OpenoteAppState extends State<OpenoteApp> {
           theme: onoteTheme(Brightness.light),
           darkTheme: onoteTheme(Brightness.dark),
           themeMode: widget.app.themeMode, // Settings: Auto / Light / Dark
+          builder: (context, child) => LocalPathScope(app: widget.app, child: child!),
           home: AppShell(app: widget.app),
         );
       },

@@ -1723,4 +1723,16 @@ class LEs extends L {
 
   @override
   String get updateDownload => 'Descargar';
+
+  @override
+  String get settingsLocalFolderManager => 'Abrir carpetas locales con';
+
+  @override
+  String get settingsFileExplorer => 'Explorador de archivos';
+
+  @override
+  String get settingsTotalCommanderExecutable => 'Ejecutable de Total Commander';
+
+  @override
+  String get settingsTotalCommanderPicker => 'Elegir el archivo .exe de Total Commander';
 }

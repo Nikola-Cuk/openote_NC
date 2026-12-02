@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ui/local_path_links.dart';
 import 'package:flutter/services.dart';
 
 import '../code/code_runner.dart';
@@ -265,6 +266,8 @@ class _CodeBlockViewState extends State<CodeBlockView> {
                     return Focus(
                       onKeyEvent: _onKey,
                       child: TextField(
+                    contextMenuBuilder: (context, field) =>
+                        localPathTextMenu(context, widget.app, field),
                     controller: _controller,
                     focusNode: _focus..requestFocus(),
                     maxLines: null,
@@ -319,6 +322,8 @@ class _CodeBlockViewState extends State<CodeBlockView> {
                         widget.app.pendingCaretGlobal = _readPressGlobal;
                         widget.app.select(widget.block.id, edit: true);
                       },
+                      contextMenuBuilder: (context, field) =>
+                          localPathTextMenu(context, widget.app, field),
                     ),
                   ),
           ),

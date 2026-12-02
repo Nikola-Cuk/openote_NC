@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../ui/local_path_links.dart';
 import 'package:flutter/services.dart';
 
 import '../markdown/md_render.dart';
@@ -1663,7 +1664,8 @@ class _LiveMarkdownSession extends OnoteEditSession {
                   editable.hideToolbar();
                   unawaited(showInsertIntoFrame(parent, app, host));
                 }),
-              ...cards, ...picture, ...link, ...extra, ...items,
+              ...cards, ...picture, ...link,
+              ...localPathMenuItems(context, app, editable), ...extra, ...items,
             ]);
       },
       onChanged: (v) {

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 
+import '../core/local_paths.dart';
 import '../l10n/l10n.dart';
 import '../canvas/portal_view.dart';
 import '../media/pdf_pages.dart';
@@ -12,6 +13,8 @@ import '../state/app_state.dart';
 import '../theme/tokens.dart';
 import 'color_picker.dart';
 import 'insert_catalog.dart';
+import 'local_path_links.dart';
+import 'onote_dialog.dart';
 import 'pdf_viewer_dialog.dart';
 import 'save_picture.dart';
 
@@ -252,6 +255,7 @@ Future<void> showPictureMenu(
 Future<void> showBlockMenu(BuildContext context, AppState app, Block b,
     Offset globalPos) async {
   if (!app.selectedIds.contains(b.id)) app.select(b.id);
+  final paths = localPathsInContent(b.content).toSet().toList();
   final action = await showMenu<String>(
     context: context,
     position: RelativeRect.fromLTRB(
@@ -268,6 +272,9 @@ Future<void> showBlockMenu(BuildContext context, AppState app, Block b,
           '${Localizations.of<L>(context, L)?.insertIntoFrame ?? 'Insert into frame'}…',
           enabled: app.canInsertIntoFrame(b)),
       _item('copy', Icons.copy_outlined, 'Copy', shortcut: 'Ctrl+C'),
+      if (paths.isNotEmpty)
+        _item('open-local-path', Icons.folder_open_outlined,
+            paths.length == 1 ? 'Open local path' : 'Open local path…'),
       _item('cut', Icons.cut_outlined, 'Cut',
           enabled: !app.selectionHasLockedText, shortcut: 'Ctrl+X'),
       if (b.type != BlockType.frame)
@@ -349,6 +356,19 @@ Future<void> showBlockMenu(BuildContext context, AppState app, Block b,
     ],
   );
   switch (action) {
+    case 'open-local-path':
+      if (!context.mounted) return;
+      final path = paths.length == 1 ? paths.single : await showOnoteDialog<String>(
+        context: context,
+        builder: (dialog) => SimpleDialog(
+          title: const Text('Open local path'),
+          children: [
+            for (final path in paths)
+              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, path), child: Text(path)),
+          ],
+        ),
+      );
+      if (context.mounted && path != null) await openLocalPath(context, app, path);
     case 'insert-frame':
       if (context.mounted) await showInsertIntoFrame(context, app, b);
     case 'text-lock':
