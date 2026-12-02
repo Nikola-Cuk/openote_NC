@@ -156,8 +156,16 @@ void main() {
     final separator = t.getRect(keyed('timeline-period-line', second));
     expect(separator.left, greaterThan(t.getRect(firstCard).right));
     expect(separator.right, lessThan(t.getRect(secondCard).left));
-    expect(t.getTopLeft(keyed('timeline-period-label', second)).dy,
-        greaterThanOrEqualTo(separator.bottom));
+    final footer = keyed('timeline-period-label', second);
+    final trackBody = find.byKey(const ValueKey('timeline-track-body'));
+    final footerY = t.getTopLeft(footer).dy;
+    expect(footerY, greaterThanOrEqualTo(t.getRect(trackBody).bottom));
+    final scrollPoint = t.getTopRight(trackBody) + const Offset(-20, 70);
+    await t.dragFrom(scrollPoint, const Offset(0, -60));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(footer).dy, footerY);
+    await t.dragFrom(scrollPoint, const Offset(0, 60));
+    await t.pumpAndSettle();
 
     final handle = keyed('timeline-resize', first);
     expect(handle, findsNothing);
@@ -195,7 +203,7 @@ void main() {
     }
     final firstLabel = keyed('timeline-period-label', first);
     await zoom('60% · Months');
-    expect(t.widget<Text>(firstLabel).data, contains('2026'));
+    expect(t.widget<Text>(firstLabel).data, contains('Dec 2026'));
     expect(keyed('timeline-period-line', second), findsNothing);
     await zoom('32% · Years');
     expect(t.widget<Text>(firstLabel).data, '2026');

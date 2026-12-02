@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/gestures.dart' show EagerGestureRecognizer, kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
@@ -138,6 +138,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   Size? _resizePreview;
   Size? _resizeStartSize;
   Offset? _resizeStartPointer;
+  int? _resizePointer;
 
   Size _eventSize(TimelineEvent event) {
     if (_resizingEvent == event.id && _resizePreview != null) return _resizePreview!;
@@ -253,6 +254,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       _resizePreview = null;
       _resizeStartSize = null;
       _resizeStartPointer = null;
+      _resizePointer = null;
     });
   }
 
@@ -363,106 +365,122 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final width = math.max(constraints.maxWidth, centers.last + sizes.last.width / 2 + 10);
     final maxCardHeight = sizes.map((size) => size.height).reduce(math.max);
     const labelBand = 24.0;
-    final height = math.max(
-        constraints.maxHeight, 2 * (maxCardHeight + 32) + labelBand);
-    final middle = (height - labelBand) / 2;
+    final height = math.max(constraints.maxHeight - labelBand, 2 * (maxCardHeight + 32));
+    final middle = height / 2;
     final pointSize = 30.0 * _zoom.clamp(.45, 1.0);
     final gotoX = _focusedDay == null ? null : _dayPosition(events, _focusedDay!);
-    return SingleChildScrollView(
-      primary: false,
-      child: Scrollbar(
-        key: const ValueKey('timeline-track-scrollbar'),
+    final periods = _periods(context, events, centers, width);
+    return Scrollbar(
+      key: const ValueKey('timeline-track-scrollbar'),
+      controller: _scroll,
+      thumbVisibility: width > constraints.maxWidth,
+      // Keep labels in the horizontal viewport shared with the cards, but
+      // outside the vertical scroll view used by oversized cards.
+      child: SingleChildScrollView(
         controller: _scroll,
-        thumbVisibility: width > constraints.maxWidth,
-        child: SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: Stack(children: [
-              ..._periodSeparators(context, events, centers, width, colors),
-              Positioned(
-                left: 8,
-                right: 10,
-                top: middle - 1,
-                child: Container(height: 2, color: colors.primary.withValues(alpha: .35)),
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: width,
+          height: constraints.maxHeight,
+          child: Stack(children: [
+            Positioned.fill(
+              bottom: labelBand,
+              child: SingleChildScrollView(
+                key: const ValueKey('timeline-track-body'),
+                primary: false,
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: Stack(children: [
+                    for (final period in periods)
+                      Positioned(
+                        left: period.x,
+                        top: 8,
+                        bottom: 0,
+                        child: IgnorePointer(child: Container(
+                          key: ValueKey('timeline-period-line-${period.id}'),
+                          width: 1,
+                          color: colors.outlineVariant.withValues(alpha: .44),
+                        )),
+                      ),
+                    Positioned(
+                      left: 8,
+                      right: 10,
+                      top: middle - 1,
+                      child: Container(height: 2, color: colors.primary.withValues(alpha: .35)),
+                    ),
+                    for (var i = 0; i < events.length; i++) ...[
+                      Positioned(
+                        key: ValueKey(events[i].id),
+                        top: i.isOdd ? middle + 23 : null,
+                        bottom: i.isEven ? height - middle + 23 : null,
+                        left: centers[i] - sizes[i].width / 2,
+                        width: sizes[i].width,
+                        height: sizes[i].height,
+                        child: _eventTile(context, events[i], editable, above: i.isEven),
+                      ),
+                      Positioned(
+                        left: centers[i] - pointSize / 2,
+                        top: middle - pointSize / 2,
+                        child: _eventPoint(context, events[i], editable, pointSize),
+                      ),
+                    ],
+                    if (gotoX != null) ...[
+                      Positioned(
+                        left: gotoX,
+                        top: 6,
+                        bottom: 0,
+                        child: IgnorePointer(key: const ValueKey('timeline-goto-marker'),
+                            child: Container(width: 1.5, color: colors.primary.withValues(alpha: .65))),
+                      ),
+                      Positioned(
+                        left: (gotoX - 60).clamp(0.0, math.max(0.0, width - 120)),
+                        width: math.min(width, 120.0),
+                        top: middle + 8,
+                        child: IgnorePointer(child: Text(
+                          MaterialLocalizations.of(context).formatCompactDate(_focusedDay!),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 10, color: colors.primary),
+                        )),
+                      ),
+                    ],
+                  ]),
+                ),
               ),
-              for (var i = 0; i < events.length; i++) ...[
-                Positioned(
-                  key: ValueKey(events[i].id),
-                  top: i.isOdd ? middle + 23 : null,
-                  bottom: i.isEven ? height - middle + 23 : null,
-                  left: centers[i] - sizes[i].width / 2,
-                  width: sizes[i].width,
-                  height: sizes[i].height,
-                  child: _eventTile(context, events[i], editable, above: i.isEven),
-                ),
-                Positioned(
-                  left: centers[i] - pointSize / 2,
-                  top: middle - pointSize / 2,
-                  child: _eventPoint(context, events[i], editable, pointSize),
-                ),
-              ],
-              if (gotoX != null) ...[
-                Positioned(
-                  left: gotoX,
-                  top: 6,
-                  bottom: labelBand,
-                  child: IgnorePointer(key: const ValueKey('timeline-goto-marker'),
-                      child: Container(width: 1.5, color: colors.primary.withValues(alpha: .65))),
-                ),
-                Positioned(
-                  left: (gotoX - 60).clamp(0.0, width - 120),
-                  width: 120,
-                  top: middle + 8,
-                  child: IgnorePointer(child: Text(
-                    MaterialLocalizations.of(context).formatCompactDate(_focusedDay!),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10, color: colors.primary),
-                  )),
-                ),
-              ],
-            ]),
-          ),
+            ),
+            for (final period in periods)
+              Positioned(
+                left: period.x + 3,
+                width: period.width,
+                bottom: 8,
+                child: Tooltip(message: period.label, child: Text(
+                  period.label,
+                  key: ValueKey('timeline-period-label-${period.id}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant),
+                )),
+              ),
+          ]),
         ),
       ),
     );
   }
 
-  Iterable<Widget> _periodSeparators(BuildContext context, List<TimelineEvent> events,
-      List<double> centers, double width, ColorScheme colors) sync* {
+  List<({String id, double x, double width, String label})> _periods(
+      BuildContext context, List<TimelineEvent> events, List<double> centers, double width) {
     final starts = [for (var i = 0; i < events.length; i++)
       if (i == 0 || _period(events[i].day, _zoom) != _period(events[i - 1].day, _zoom)) i];
+    final periods = <({String id, double x, double width, String label})>[];
     for (var i = 0; i < starts.length; i++) {
       final event = events[starts[i]];
       final x = _boundary(events, centers, starts[i]);
       final end = i + 1 < starts.length
           ? _boundary(events, centers, starts[i + 1]) : width;
-      final label = _periodLabel(context, event.day);
-      yield Positioned(
-        left: x,
-        top: 8,
-        bottom: 21,
-        child: IgnorePointer(child: Container(
-          key: ValueKey('timeline-period-line-${event.id}'),
-          width: 1,
-          color: colors.outlineVariant.withValues(alpha: .44),
-        )),
-      );
-      yield Positioned(
-        left: x + 3,
-        width: math.max(0.0, end - x - 6),
-        bottom: 5,
-        child: Tooltip(message: label, child: Text(
-          label,
-          key: ValueKey('timeline-period-label-${event.id}'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant),
-        )),
-      );
+      periods.add((id: event.id, x: x, width: math.max(0.0, end - x - 6),
+          label: _periodLabel(context, event.day)));
     }
+    return periods;
   }
 
   Offset _timelinePoint(Offset global) =>
@@ -487,20 +505,38 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
             width: 19,
             height: 19,
             child: Listener(
-              onPointerDown: (event) => app.claimedPointers.add(event.pointer),
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (pointer) {
+                if (_resizePointer != null || (pointer.buttons & kPrimaryButton) == 0) return;
+                _resizePointer = pointer.pointer;
+                app.claimedPointers.add(pointer.pointer);
+                _startResize(event, _timelinePoint(pointer.position));
+              },
+              onPointerMove: (pointer) {
+                if (pointer.pointer == _resizePointer) {
+                  _resize(event, _timelinePoint(pointer.position), above: above);
+                }
+              },
+              onPointerUp: (pointer) {
+                if (pointer.pointer == _resizePointer) _finishResize(save: true);
+              },
+              onPointerCancel: (pointer) {
+                if (pointer.pointer == _resizePointer) _finishResize(save: false);
+              },
               child: Tooltip(
                 message: 'Resize event',
                 child: MouseRegion(
                   cursor: above ? SystemMouseCursors.resizeUpRightDownLeft
                       : SystemMouseCursors.resizeUpLeftDownRight,
-                  child: GestureDetector(
+                  child: RawGestureDetector(
                     key: ValueKey('timeline-resize-${event.id}'),
                     behavior: HitTestBehavior.opaque,
-                    dragStartBehavior: DragStartBehavior.down,
-                    onPanStart: (drag) => _startResize(event, _timelinePoint(drag.globalPosition)),
-                    onPanUpdate: (drag) => _resize(event, _timelinePoint(drag.globalPosition), above: above),
-                    onPanEnd: (_) => _finishResize(save: true),
-                    onPanCancel: () => _finishResize(save: false),
+                    // The handle takes this pointer before either scroll view
+                    // can consume a short move as a scroll gesture.
+                    gestures: {
+                      EagerGestureRecognizer: GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+                          EagerGestureRecognizer.new, (_) {}),
+                    },
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: Theme.of(context).colorScheme.surfaceContainerHighest,
