@@ -9,7 +9,7 @@ import '../ui/color_picker.dart';
 enum TimelineScaleUnit {
   day, month, year;
 
-  int index(DateTime date) => switch (this) {
+  int periodIndex(DateTime date) => switch (this) {
     day => DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch ~/
         Duration.millisecondsPerDay,
     month => date.year * 12 + date.month - 1,
@@ -28,18 +28,18 @@ enum TimelineScaleUnit {
 /// need extra space for cards and reminders.
 class TimelineScaleLayout {
   TimelineScaleLayout(this.unit, this.step, List<DateTime> days, List<double> widths)
-      : first = unit.index(days.first), last = unit.index(days.last) {
+      : first = unit.periodIndex(days.first), last = unit.periodIndex(days.last) {
     var i = 0;
     var extra = 0.0;
     while (i < days.length) {
-      final period = unit.index(days[i]);
+      final period = unit.periodIndex(days[i]);
       final start = 8 + (period - first) * step + extra;
       var used = 6.0;
       do {
         centers.add(start + used + widths[i] / 2);
         used += widths[i] + 8;
         i++;
-      } while (i < days.length && unit.index(days[i]) == period);
+      } while (i < days.length && unit.periodIndex(days[i]) == period);
       extra += math.max(0, used - step);
       _occupied.add((index: period, extra: extra));
     }

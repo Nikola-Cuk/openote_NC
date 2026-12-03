@@ -318,7 +318,7 @@ void main() {
   test('a sparse scale includes empty months and years without allocating them', () {
     final months = TimelineScaleLayout(TimelineScaleUnit.month, 60,
         [DateTime(2026, 12, 29), DateTime(2027, 3, 1)], [150, 150]);
-    final january = TimelineScaleUnit.month.index(DateTime(2027, 1));
+    final january = TimelineScaleUnit.month.periodIndex(DateTime(2027, 1));
     expect(months.start(january + 1) - months.start(january), 60);
     expect(months.periodAt(months.start(january) + 1), january);
     expect(TimelineScaleUnit.month.date(january + 1), DateTime.utc(2027, 2));
@@ -359,7 +359,7 @@ void main() {
     await t.tap(find.byTooltip('View timescale'));
     await t.pumpAndSettle();
     expect(find.text('02.12.2026'), findsOneWidget);
-    final day = TimelineScaleUnit.day.index(DateTime(2026, 12, 2));
+    final day = TimelineScaleUnit.day.periodIndex(DateTime(2026, 12, 2));
     final tick = find.byKey(ValueKey('timeline-period-line-scale-$day'));
     expect(t.getSize(tick).height, 32);
     await t.tap(find.byTooltip('Timescale settings'));

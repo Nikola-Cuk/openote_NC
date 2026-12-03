@@ -396,7 +396,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     setState(() => _zoom = value);
     final after = items == null ? null : _scaleLayout(context, items);
     if (anchor != null && after != null) {
-      _reveal(after.start(after.unit.index(anchor).clamp(after.first, after.last)));
+      _reveal(after.start(after.unit.periodIndex(anchor).clamp(after.first, after.last)));
     } else if (events.isNotEmpty) {
       _reveal(scaledMiddle);
     }
@@ -497,7 +497,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final items = _axisItems(currentEvents);
     final scale = _scaleLayout(context, items);
     _reveal(scale == null ? _dayPosition(items, _centers(items), day)
-        : scale.start(scale.unit.index(day).clamp(scale.first, scale.last)));
+        : scale.start(scale.unit.periodIndex(day).clamp(scale.first, scale.last)));
   }
 
   Widget _navigation(List<TimelineEvent> events) {
@@ -593,7 +593,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final focusedDay = _focusedDay;
     final gotoX = focusedDay == null ? null
         : scale == null ? _dayPosition(items, axisCenters, focusedDay)
-        : scale.start(scale.unit.index(focusedDay).clamp(scale.first, scale.last));
+        : scale.start(scale.unit.periodIndex(focusedDay).clamp(scale.first, scale.last));
     final periods = scale == null ? _periods(context, items, axisCenters, width)
         : <({String id, double x, double width, String label})>[];
     final edges = timelineConnections(block);
