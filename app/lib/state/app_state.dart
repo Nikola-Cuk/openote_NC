@@ -9773,6 +9773,13 @@ class AppState extends ChangeNotifier
     final events = TimelineEvent.of(block);
     if (!events.any((entry) => entry.id == event.id)) return;
     pushUndo();
+    final links = timelineConnections(block);
+    if (links.any((edge) => edge.from == event.id || edge.to == event.id)) {
+      block.content[timelineConnectionsKey] = [
+        for (final edge in links)
+          if (edge.from != event.id && edge.to != event.id) edge.toJson(),
+      ];
+    }
     _setTimelineEvents(block, events.where((entry) => entry.id != event.id));
     planner.removeReminder(_timelineReminderId(block, event));
   }

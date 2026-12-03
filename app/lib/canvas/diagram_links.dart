@@ -166,17 +166,44 @@ Path _modernHull(ui.PathMetric metric, Rect badge,
   return Path.combine(PathOperation.union, ribbon, label);
 }
 
-class DiagramLinks extends StatefulWidget {
+class DiagramLinks extends StatelessWidget {
   const DiagramLinks({super.key, required this.app, required this.visible});
 
   final AppState app;
   final Rect visible;
 
   @override
-  State<DiagramLinks> createState() => _DiagramLinksState();
+  Widget build(BuildContext context) {
+    final edges = app.pageProps.diagramConnections;
+    final ids = {for (final edge in edges) ...[edge.from, edge.to]};
+    final frames = {
+      for (final block in app.blocks)
+        if (ids.contains(block.id)) block.id: canvasObjectFrame(app, block),
+    };
+    return DiagramConnectionLayer(
+      app: app, frames: frames, visible: visible,
+      edges: edges, showAuthor: app.showAuthorBadges,
+      onEdit: (edge) => showDiagramConnection(context, app, edge: edge),
+    );
+  }
 }
 
-class _DiagramLinksState extends State<DiagramLinks>
+class DiagramConnectionLayer extends StatefulWidget {
+  const DiagramConnectionLayer({super.key, required this.app, required this.frames,
+    required this.visible, required this.edges, this.showAuthor = false, this.onEdit});
+
+  final AppState app;
+  final Map<String, Rect> frames;
+  final Rect visible;
+  final List<DiagramConnection> edges;
+  final bool showAuthor;
+  final ValueChanged<DiagramConnection>? onEdit;
+
+  @override
+  State<DiagramConnectionLayer> createState() => _DiagramConnectionLayerState();
+}
+
+class _DiagramConnectionLayerState extends State<DiagramConnectionLayer>
     with SingleTickerProviderStateMixin {
   late final _phase = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 360));
@@ -190,20 +217,18 @@ class _DiagramLinksState extends State<DiagramLinks>
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
-    final blocks = {for (final b in app.blocks) b.id: b};
     final links = <_DiagramLink>[];
-    for (final edge in app.pageProps.diagramConnections) {
-      final from = blocks[edge.from], to = blocks[edge.to];
+    for (final edge in widget.edges) {
+      final from = widget.frames[edge.from], to = widget.frames[edge.to];
       if (from == null || to == null) continue;
-      final path = diagramPath(canvasObjectFrame(app, from),
-          canvasObjectFrame(app, to), edge.route,
+      final path = diagramPath(from, to, edge.route,
           fromSide: edge.fromSide, toSide: edge.toSide);
       if (!path.getBounds().inflate(32).overlaps(widget.visible)) continue;
       final metric = path.computeMetrics().firstOrNull;
       if (metric == null) continue;
       final middle = metric.getTangentForOffset(metric.length / 2);
       if (middle == null) continue;
-      final size = _measureBadge(context, edge, app.showAuthorBadges);
+      final size = _measureBadge(context, edge, widget.showAuthor);
       final badge = Rect.fromCenter(center: middle.position,
           width: size.width, height: size.height);
       final flowing = edge.flow != DiagramFlow.none;
@@ -244,13 +269,13 @@ class _DiagramLinksState extends State<DiagramLinks>
           Positioned.fromRect(
             rect: link.badge,
             child: IgnorePointer(
-              ignoring: app.inkToolInHand,
+              ignoring: app.inkToolInHand || widget.onEdit == null,
               child: Listener(
                 onPointerDown: (event) => app.claimedPointers.add(event.pointer),
                 child: _ConnectorBadge(
                   edge: link.edge,
-                  showAuthor: app.showAuthorBadges,
-                  onEdit: () => showDiagramConnection(context, app, edge: link.edge),
+                  showAuthor: widget.showAuthor,
+                  onEdit: () => widget.onEdit?.call(link.edge),
                 ),
               ),
             ),
@@ -545,7 +570,7 @@ class _LinkPainter extends CustomPainter {
         } else {
           final dotted = edge.stroke == DiagramStroke.dotted;
           final dash = dotted ? .2 : 8.0;
-          final period = dotted ? 5.0 : 13.0;
+          final period = math.max(dotted ? 5.0 : 13.0, metric.length / 2000);
           for (var at = 0.0; at < metric.length; at += period) {
             canvas.drawPath(
                 metric.extractPath(at, math.min(at + dash, metric.length)), paint);
@@ -585,10 +610,10 @@ class _FlowPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
-    const gap = 14.0;
-    final travel = ((phase?.value ?? .5) % 1) * gap;
     for (final link in links) {
       final edge = link.edge, metric = link.metric;
+      final gap = math.max(14.0, metric.length / 2000);
+      final travel = ((phase?.value ?? .5) % 1) * gap;
       final width = 2.4 * edge.flowWidth;
       if (link.hull case final hull?) {
         _drawHull(canvas, hull, color, surface);
@@ -664,11 +689,8 @@ Future<void> showDiagramConnection(BuildContext context, AppState app,
   }
   final draft = to == null ? null : DiagramConnection(
       from: start, to: to, fromSide: fromSide, toSide: toSide);
-  final result = await showDialog<(DiagramConnection?, bool)>(
-    context: context,
-    builder: (_) => _ConnectionDialog(
-        from: start, targets: targets, initial: edge ?? draft, existing: edge != null),
-  );
+  final result = await editDiagramConnector(context, from: start, targets: targets,
+      initial: edge ?? draft, existing: edge != null);
   if (result == null || app.pageId != hostPage) return;
   final (connector, remove) = result;
   if (remove && edge != null) {
@@ -678,14 +700,27 @@ Future<void> showDiagramConnection(BuildContext context, AppState app,
   }
 }
 
+Future<(DiagramConnection?, bool)?> editDiagramConnector(BuildContext context, {
+  required String from,
+  required Map<String, String> targets,
+  DiagramConnection? initial,
+  bool existing = false,
+  DiagramFlow defaultFlow = DiagramFlow.none,
+}) => showDialog<(DiagramConnection?, bool)>(
+  context: context,
+  builder: (_) => _ConnectionDialog(from: from, targets: targets,
+    initial: initial, existing: existing, defaultFlow: defaultFlow),
+);
+
 class _ConnectionDialog extends StatefulWidget {
   const _ConnectionDialog({required this.from, required this.targets,
-    required this.existing, this.initial});
+    required this.existing, this.initial, required this.defaultFlow});
 
   final String from;
   final Map<String, String> targets;
   final DiagramConnection? initial;
   final bool existing;
+  final DiagramFlow defaultFlow;
 
   @override
   State<_ConnectionDialog> createState() => _ConnectionDialogState();
@@ -699,7 +734,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       : widget.targets.keys.first;
   late DiagramRoute _route = widget.initial?.route ?? DiagramRoute.straight;
   late DiagramStroke _stroke = widget.initial?.stroke ?? DiagramStroke.solid;
-  late DiagramFlow _flow = widget.initial?.flow ?? DiagramFlow.none;
+  late DiagramFlow _flow = widget.initial?.flow ?? widget.defaultFlow;
   late int _flowWidth = widget.initial?.flowWidth ?? 3;
   late DiagramLabelStyle? _labelStyle = widget.initial?.labelStyle;
 

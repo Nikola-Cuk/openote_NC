@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
+import '../canvas/diagram_links.dart';
 import '../core/platform_open.dart';
 import '../core/local_paths.dart';
 import '../model/models.dart';
@@ -14,6 +15,7 @@ import '../ui/color_picker.dart';
 import '../ui/local_path_links.dart';
 import '../ui/onote_dialog.dart';
 import '../ui/reminder_time_picker.dart';
+import 'timeline_scale.dart';
 
 typedef _AxisItem = ({
   String id,
@@ -39,6 +41,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   String _query = '';
   String? _focusedEvent;
   DateTime? _focusedDay;
+  bool? _readOnlyScale;
 
   @override
   void dispose() {
@@ -48,6 +51,74 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
 
   AppState get app => widget.app;
   Block get block => widget.block;
+  TimelineScaleStyle get _scaleStyle =>
+      TimelineScaleStyle.fromJson(block.content[timelineScaleKey]);
+
+  bool get _viewScale => _readOnlyScale ?? _scaleStyle.enabled;
+
+  void _saveScale(Map<String, Object?> style) {
+    if (!app.canEditTimeline(block)) return;
+    app.pushUndo();
+    setState(() {
+      _readOnlyScale = null;
+      block.content[timelineScaleKey] = style;
+    });
+    app.updateBlock(block);
+  }
+
+  Future<void> _configureScale() async {
+    final style = await editTimelineScale(context, _scaleStyle, (context, color) =>
+        showOnoteColorPicker(context, app, title: 'Line colour', initial: color, allowAuto: true));
+    if (mounted && style != null) _saveScale(style.toJson());
+  }
+
+  Future<void> _editConnection(TimelineEvent source, [DiagramConnection? existing]) async {
+    final targets = {
+      for (final event in TimelineEvent.of(block))
+        if (event.id != source.id)
+          event.id: '${event.title} · ${timelineDateLabel(event.day)}',
+    };
+    if (targets.isEmpty) return;
+    final result = await editDiagramConnector(context, from: source.id, targets: targets,
+      initial: existing, existing: existing != null, defaultFlow: DiagramFlow.forward);
+    if (!mounted || result == null || !app.canEditTimeline(block)) return;
+    final (edge, remove) = result;
+    final ids = TimelineEvent.of(block).map((event) => event.id).toSet();
+    if (!remove && (edge == null || !ids.contains(edge.from) || !ids.contains(edge.to))) return;
+    final links = timelineConnections(block);
+    if (remove && !links.any((edge) => edge.id == existing?.id)) return;
+    app.pushUndo();
+    setState(() => block.content[timelineConnectionsKey] = [
+      for (final link in links)
+        if (link.id != existing?.id) link.toJson(),
+      if (!remove) edge!.toJson(),
+    ]);
+    app.updateBlock(block);
+  }
+
+  Future<void> _eventMenu(TimelineEvent event, Offset position) async {
+    final events = TimelineEvent.of(block);
+    final titles = {for (final event in events) event.id: event.title};
+    final links = timelineConnections(block).where((edge) => edge.from == event.id).toList();
+    final chosen = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromSize(Rect.fromLTWH(position.dx, position.dy, 0, 0),
+          MediaQuery.sizeOf(context)),
+      items: [
+        PopupMenuItem(value: 'connect', enabled: events.length > 1,
+          child: const Text('Connect to')),
+        for (final link in links)
+          PopupMenuItem(value: link.id, child: Text('Edit connection to ${titles[link.to]}')),
+      ],
+    );
+    if (!mounted || chosen == null || !app.canEditTimeline(block)) return;
+    if (chosen == 'connect') {
+      await _editConnection(event);
+    } else {
+      final selected = links.where((link) => link.id == chosen).firstOrNull;
+      if (selected != null) await _editConnection(event, selected);
+    }
+  }
 
   Future<void> _edit({TimelineEvent? event, bool reminder = false}) async {
     app.select(block.id);
@@ -115,12 +186,39 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                   ],
                 ),
                 IconButton(
+                  tooltip: 'View timescale',
+                  constraints: _headerButton,
+                  padding: EdgeInsets.zero,
+                  isSelected: _viewScale,
+                  icon: const Icon(Icons.calendar_view_week_outlined, size: 19),
+                  selectedIcon: const Icon(Icons.calendar_view_week, size: 19),
+                  onPressed: () {
+                    final visible = !_viewScale;
+                    if (editable) {
+                      _saveScale({..._scaleStyle.toJson(), 'enabled': visible});
+                    } else {
+                      setState(() => _readOnlyScale = visible);
+                    }
+                  },
+                ),
+                IconButton(
+                  tooltip: 'Timescale settings',
+                  constraints: _headerButton,
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.tune, size: 19),
+                  onPressed: editable ? _configureScale : null,
+                ),
+                IconButton(
                   tooltip: 'Add reminder event',
+                  constraints: _headerButton,
+                  padding: EdgeInsets.zero,
                   onPressed: editable ? () => _edit(reminder: true) : null,
                   icon: const Icon(Icons.notification_add_outlined, size: 19),
                 ),
                 IconButton(
                   tooltip: 'Add timeline event',
+                  constraints: _headerButton,
+                  padding: EdgeInsets.zero,
                   onPressed: editable ? () => _edit() : null,
                   icon: const Icon(Icons.add, size: 21),
                 ),
@@ -145,6 +243,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   }
 
   static const _zoomLevels = [0.24, 0.32, 0.45, 0.60, 0.8, 1.0, 1.25, 1.5];
+  static const _headerButton = BoxConstraints.tightFor(width: 32, height: 34);
   double _zoom = 1;
   String? _resizingEvent;
   Size? _resizePreview;
@@ -241,6 +340,33 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     return timelineDateLabel(day);
   }
 
+  TimelineScaleLayout? _scaleLayout(BuildContext context, List<_AxisItem> items) {
+    if (!_viewScale) return null;
+    final unit = _zoom <= .32 ? TimelineScaleUnit.year
+        : _zoom <= .60 ? TimelineScaleUnit.month : TimelineScaleUnit.day;
+    final sampleLabels = switch (unit) {
+      TimelineScaleUnit.day => ['88.88.8888'],
+      TimelineScaleUnit.year => ['8888'],
+      TimelineScaleUnit.month => [
+        for (var month = 1; month <= 12; month++)
+          _periodLabel(context, DateTime(8888, month)),
+      ],
+    };
+    var widest = 0.0;
+    final painter = TextPainter(textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context), maxLines: 1);
+    for (final label in sampleLabels) {
+      painter.text = TextSpan(text: label, style: DefaultTextStyle.of(context)
+          .style.copyWith(fontSize: 10));
+      painter.layout();
+      widest = math.max(widest, painter.width);
+    }
+    painter.dispose();
+    return TimelineScaleLayout(unit, widest.ceilToDouble() + 10,
+        items.map((item) => item.day).toList(),
+        items.map((item) => item.width * _zoom).toList());
+  }
+
   double _dayPosition(List<_AxisItem> items, List<double> centers, DateTime day) {
     final wanted = _dayNumber(day);
     var previousDay = _dayNumber(items.first.day);
@@ -264,8 +390,16 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final position = _scroll.hasClients ? _scroll.position : null;
     final middle = position == null ? 0.0 : position.pixels + position.viewportDimension / 2;
     final scaledMiddle = 10 + (middle - 10) * value / _zoom;
+    final items = _viewScale && events.isNotEmpty ? _axisItems(events) : null;
+    final before = items == null ? null : _scaleLayout(context, items);
+    final anchor = before == null ? null : before.unit.date(before.periodAt(middle));
     setState(() => _zoom = value);
-    if (events.isNotEmpty) _reveal(scaledMiddle);
+    final after = items == null ? null : _scaleLayout(context, items);
+    if (anchor != null && after != null) {
+      _reveal(after.start(after.unit.index(anchor).clamp(after.first, after.last)));
+    } else if (events.isNotEmpty) {
+      _reveal(scaledMiddle);
+    }
   }
 
   void _startResize(TimelineEvent event, Offset pointer) {
@@ -361,7 +495,9 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       _focusedEvent = null;
     });
     final items = _axisItems(currentEvents);
-    _reveal(_dayPosition(items, _centers(items), day));
+    final scale = _scaleLayout(context, items);
+    _reveal(scale == null ? _dayPosition(items, _centers(items), day)
+        : scale.start(scale.unit.index(day).clamp(scale.first, scale.last)));
   }
 
   Widget _navigation(List<TimelineEvent> events) {
@@ -422,7 +558,9 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       BoxConstraints constraints, bool editable) {
     final colors = Theme.of(context).colorScheme;
     final items = _axisItems(events);
-    final axisCenters = _centers(items);
+    final scale = _scaleLayout(context, items);
+    final style = _scaleStyle;
+    final axisCenters = scale?.centers ?? _centers(items);
     final centers = [
       for (var i = 0; i < items.length; i++)
         if (items[i].eventIndex != null) axisCenters[i],
@@ -446,13 +584,20 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final middle = math.max(baseMiddle, 8 - positions.map((r) => r.top).reduce(math.min));
     final height = middle + math.max(baseMiddle, 8 + positions.map((r) => r.bottom).reduce(math.max));
     final width = math.max(
-      math.max(constraints.maxWidth, axisCenters.last + items.last.width * _zoom / 2 + 10),
+      math.max(constraints.maxWidth,
+          scale?.width ?? axisCenters.last + items.last.width * _zoom / 2 + 10),
       positions.map((r) => r.right).reduce(math.max) + 10,
     );
     final pointSize = 30.0 * _zoom.clamp(.45, 1.0);
     final bellSize = math.max(18.0, pointSize);
-    final gotoX = _focusedDay == null ? null : _dayPosition(items, axisCenters, _focusedDay!);
-    final periods = _periods(context, items, axisCenters, width);
+    final focusedDay = _focusedDay;
+    final gotoX = focusedDay == null ? null
+        : scale == null ? _dayPosition(items, axisCenters, focusedDay)
+        : scale.start(scale.unit.index(focusedDay).clamp(scale.first, scale.last));
+    final periods = scale == null ? _periods(context, items, axisCenters, width)
+        : <({String id, double x, double width, String label})>[];
+    final edges = timelineConnections(block);
+    final byId = {for (final event in events) event.id: event};
     return Scrollbar(
       key: const ValueKey('timeline-track-scrollbar'),
       controller: _scroll,
@@ -475,17 +620,8 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                   width: width,
                   height: height,
                   child: Stack(children: [
-                    for (final period in periods)
-                      Positioned(
-                        left: period.x,
-                        top: 8,
-                        bottom: 0,
-                        child: IgnorePointer(child: Container(
-                          key: ValueKey('timeline-period-line-${period.id}'),
-                          width: 1,
-                          color: colors.outlineVariant.withValues(alpha: .44),
-                        )),
-                      ),
+                    _tickLayer(context, scale, periods, style, middle, height,
+                      constraints.maxWidth),
                     Positioned(
                       left: 8,
                       right: 10,
@@ -507,6 +643,18 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                         ),
                       ),
                     ),
+                    if (edges.isNotEmpty)
+                      Positioned.fill(child: DiagramConnectionLayer(
+                        key: const ValueKey('timeline-event-links'),
+                        app: app,
+                        frames: {
+                          for (var i = 0; i < events.length; i++)
+                            events[i].id: positions[i].shift(Offset(0, middle)),
+                        },
+                        visible: Rect.fromLTWH(0, 0, width, height),
+                        edges: edges,
+                        onEdit: editable ? (edge) => _editConnection(byId[edge.from]!, edge) : null,
+                      )),
                     for (var i = 0; i < events.length; i++)
                       Positioned.fromRect(
                         key: _cardKeys.putIfAbsent(events[i].id, GlobalKey.new),
@@ -549,23 +697,72 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                 ),
               ),
             ),
-            for (final period in periods)
-              Positioned(
-                left: period.x + 3,
-                width: period.width,
-                bottom: 8,
-                child: Tooltip(message: period.label, child: Text(
-                  period.label,
-                  key: ValueKey('timeline-period-label-${period.id}'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant),
-                )),
-              ),
+            if (scale == null || style.fullHeight)
+              Positioned.fill(child: ListenableBuilder(listenable: _scroll,
+                builder: (context, _) => Stack(children: [
+                  for (final period in _visiblePeriods(context, scale, periods, constraints.maxWidth))
+                    _periodText(context, period, bottom: 8),
+                ]),
+              )),
           ]),
         ),
       ),
     );
+  }
+
+  Iterable<({String id, double x, double width, String label})> _visiblePeriods(
+      BuildContext context, TimelineScaleLayout? scale,
+      List<({String id, double x, double width, String label})> periods,
+      double viewportWidth) sync* {
+    if (scale == null) {
+      yield* periods;
+      return;
+    }
+    final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+    final first = scale.periodAt(offset - scale.step);
+    final last = scale.periodAt(offset + viewportWidth + scale.step);
+    for (var index = first; index <= last; index++) {
+      final day = scale.unit.date(index);
+      yield (id: 'scale-$index', x: scale.start(index), width: scale.step - 6,
+          label: _periodLabel(context, day));
+    }
+  }
+
+  Widget _periodText(BuildContext context,
+      ({String id, double x, double width, String label}) period,
+      {double? top, double? bottom}) => Positioned(
+    left: period.x + 3, top: top, bottom: bottom, width: period.width,
+    child: Tooltip(message: period.label, child: Text(
+      period.label, key: ValueKey('timeline-period-label-${period.id}'),
+      maxLines: 1, overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
+    )),
+  );
+
+  Widget _tickLayer(BuildContext context, TimelineScaleLayout? scale,
+      List<({String id, double x, double width, String label})> periods,
+      TimelineScaleStyle style, double middle, double height, double viewportWidth) {
+    final color = onoteColorFromHex(style.color) ??
+        Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .65);
+    final top = style.fullHeight ? 8.0 : math.max(0.0, middle - style.length);
+    final bottom = style.fullHeight ? height : middle + 7;
+    final tickWidth = style.stroke == DiagramStroke.doubleLine
+        ? style.thickness * 3 : style.thickness;
+    return Positioned.fill(child: ListenableBuilder(listenable: _scroll,
+      builder: (context, _) => Stack(children: [
+        for (final period in _visiblePeriods(context, scale, periods, viewportWidth)) ...[
+          Positioned(
+            left: period.x, top: top, width: tickWidth, height: bottom - top,
+            child: IgnorePointer(child: CustomPaint(
+              key: ValueKey('timeline-period-line-${period.id}'),
+              painter: TimelineTickPainter(style, color),
+            )),
+          ),
+          if (scale != null && !style.fullHeight)
+            _periodText(context, period, top: bottom + 2),
+        ],
+      ]),
+    ));
   }
 
   List<({String id, double x, double width, String label})> _periods(
@@ -664,8 +861,10 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
         ),
       );
     }
-    return Stack(
+    return GestureDetector(
       key: ValueKey('timeline-event-${event.id}'),
+      onSecondaryTapUp: editable ? (details) => _eventMenu(event, details.globalPosition) : null,
+      child: Stack(
       fit: StackFit.expand,
       children: [
         content,
@@ -722,6 +921,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
             ),
           ),
       ],
+      ),
     );
   }
 

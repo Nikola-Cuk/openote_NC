@@ -2,8 +2,10 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openote/editor/timeline_block_view.dart';
+import 'package:openote/editor/timeline_scale.dart';
 import 'package:openote/model/models.dart';
 import 'package:openote/model/timeline.dart';
 import 'package:openote/state/app_state.dart';
@@ -310,6 +312,81 @@ void main() {
     final movedMarker = find.byKey(const ValueKey('timeline-reminder-02.01.2027'));
     expect(mark, findsNothing);
     expect(t.getCenter(movedMarker).dx, greaterThan(t.getCenter(point).dx));
+    app.cancelPendingSave();
+  });
+
+  test('a sparse scale includes empty months and years without allocating them', () {
+    final months = TimelineScaleLayout(TimelineScaleUnit.month, 60,
+        [DateTime(2026, 12, 29), DateTime(2027, 3, 1)], [150, 150]);
+    final january = TimelineScaleUnit.month.index(DateTime(2027, 1));
+    expect(months.start(january + 1) - months.start(january), 60);
+    expect(months.periodAt(months.start(january) + 1), january);
+    expect(TimelineScaleUnit.month.date(january + 1), DateTime.utc(2027, 2));
+    final years = TimelineScaleLayout(TimelineScaleUnit.year, 42,
+        [DateTime(1700), DateTime(2500)], [150, 150]);
+    expect(years.periodAt(years.start(2100)), 2100);
+    expect(years.centers, hasLength(2));
+  });
+
+  testWidgets('show empty days and configure an arrow flow from an event menu', (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    final dir = Directory.systemTemp.createTempSync('onote_timeline_timescale_');
+    late Repository repo;
+    late AppState app;
+    await t.runAsync(() async {
+      repo = await Repository.openAt(dir);
+      final notebook = await repo.createNotebook('Timescale');
+      app = AppState(repo);
+      await app.selectNotebook(notebook.id);
+      app.addTimeline(const Offset(80, 100));
+    });
+    addTearDown(() {
+      app.dispose();
+      try { dir.deleteSync(recursive: true); } on FileSystemException { }
+    });
+    final block = app.blocks.single;
+    final start = TimelineEvent(title: 'Start', day: DateTime(2026, 12, 1));
+    final end = TimelineEvent(title: 'End', day: DateTime(2026, 12, 3));
+    app.saveTimelineEvent(block, start);
+    app.saveTimelineEvent(block, end);
+    await t.pumpWidget(MaterialApp(builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: true),
+      child: child!,
+    ), home: Scaffold(body: SizedBox(width: 720, height: 350,
+      child: TimelineBlockView(block: block, app: app),
+    ))));
+    expect(find.text('02.12.2026'), findsNothing);
+    await t.tap(find.byTooltip('View timescale'));
+    await t.pumpAndSettle();
+    expect(find.text('02.12.2026'), findsOneWidget);
+    final day = TimelineScaleUnit.day.index(DateTime(2026, 12, 2));
+    final tick = find.byKey(ValueKey('timeline-period-line-scale-$day'));
+    expect(t.getSize(tick).height, 32);
+    await t.tap(find.byTooltip('Timescale settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Extend lines to the top'));
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(t.getSize(tick).height, greaterThan(100));
+
+    final card = find.byKey(ValueKey('timeline-event-${start.id}'));
+    await t.tapAt(t.getCenter(card), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Connect to'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    final edge = timelineConnections(block).single;
+    expect(edge.from, start.id);
+    expect(edge.to, end.id);
+    expect(edge.flow, DiagramFlow.forward);
+    expect(find.byKey(const ValueKey('timeline-event-links')), findsOneWidget);
+    await t.runAsync(app.flushSave);
+    final saved = repo.readPage(app.notebookId!, app.pageId!).blocks.single;
+    expect(timelineConnections(saved).single.to, end.id);
+    expect(TimelineScaleStyle.fromJson(saved.content[timelineScaleKey]).fullHeight, isTrue);
+    app.removeTimelineEvent(block, end);
+    expect(timelineConnections(block), isEmpty);
     app.cancelPendingSave();
   });
 

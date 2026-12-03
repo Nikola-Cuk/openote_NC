@@ -5,6 +5,48 @@ const timelineEventsKey = 'events';
 const timelineDefaultSize = (width: 720.0, height: 350.0);
 
 const timelineCategoriesKey = 'categories';
+const timelineScaleKey = 'timescale';
+const timelineConnectionsKey = 'eventConnections';
+
+class TimelineScaleStyle {
+  const TimelineScaleStyle({this.enabled = false, this.fullHeight = false,
+    this.length = 25, this.thickness = 1, this.stroke = DiagramStroke.solid,
+    this.color});
+
+  final bool enabled, fullHeight;
+  final double length, thickness;
+  final DiagramStroke stroke;
+  final String? color;
+
+  factory TimelineScaleStyle.fromJson(Object? value) {
+    if (value is! Map) return const TimelineScaleStyle();
+    double number(String key, double fallback, double min, double max) {
+      final raw = value[key];
+      return raw is num && raw.isFinite ? raw.toDouble().clamp(min, max) : fallback;
+    }
+    return TimelineScaleStyle(
+      enabled: value['enabled'] == true,
+      fullHeight: value['fullHeight'] == true,
+      length: number('length', 25, 5, 120),
+      thickness: number('thickness', 1, .5, 6),
+      stroke: DiagramStroke.values.asNameMap()[value['stroke']] ?? DiagramStroke.solid,
+      color: value['color'] is String ? value['color'] as String : null,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled, 'fullHeight': fullHeight, 'length': length,
+    'thickness': thickness, 'stroke': stroke.name, if (color != null) 'color': color,
+  };
+}
+
+List<DiagramConnection> timelineConnections(Block block) {
+  final raw = block.content[timelineConnectionsKey];
+  if (raw is! List) return [];
+  final ids = TimelineEvent.of(block).map((event) => event.id).toSet();
+  return raw.map(DiagramConnection.fromJson).whereType<DiagramConnection>()
+      .where((edge) => ids.contains(edge.from) && ids.contains(edge.to)).toList();
+}
 
 String timelineDateLabel(DateTime day) =>
     '${day.day.toString().padLeft(2, '0')}.'
