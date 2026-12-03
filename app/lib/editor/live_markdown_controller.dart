@@ -1948,6 +1948,7 @@ class LiveMarkdownController extends TextEditingController {
         case MdInline.superscript:
         case MdInline.highlight:
         case MdInline.underline:
+        case MdInline.typography:
         case MdInline.colour:
         case MdInline.highlightColour:
           inner = inlineRunStyle(c, cBase,
@@ -2045,17 +2046,21 @@ class _InlineCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Container(
-          width: width,
-          height: kInlineCardHeight,
+        child: ResizableFlashcard(
+          width: card.width ?? width,
+          maxWidth: width,
+          height: card.height ?? kInlineCardHeight,
+          onResize: (w, h) => onEdit(card.resized(w, h)),
           // A foreground decoration, so the caret outline costs no layout and
           // the card cannot shift a pixel when the caret enters its line.
-          foregroundDecoration: selected
+          child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: selected
               ? BoxDecoration(
                   borderRadius: OnoteRadius.xlAll,
                   border: Border.all(
                       color: OnoteColors.brass400.withValues(alpha: .85)))
-              : null,
+              : const BoxDecoration(),
           child: FlipCard(
             front: card.front,
             back: card.back,
@@ -2076,6 +2081,7 @@ class _InlineCard extends StatelessWidget {
                 },
               ),
             ),
+          ),
           ),
         ),
       );

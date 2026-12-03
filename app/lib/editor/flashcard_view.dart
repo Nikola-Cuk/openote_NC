@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 
 import '../markdown/md_render.dart';
@@ -9,6 +10,7 @@ import '../theme/onote_theme.dart';
 import '../theme/tokens.dart';
 import 'wrap_selection.dart';
 import '../ui/onote_dialog.dart';
+import '../ui/local_path_links.dart';
 
 /// The card itself: two faces and the turn between them.
 ///
@@ -62,6 +64,68 @@ double inlineCardWidth(double? paragraphWidth) =>
 /// Room for the hidden source text that follows a card — about a third of a
 /// pixel for a whole line, so two is ample. See [inlineCardWidth].
 const double _kTailRoom = 2;
+
+class ResizableFlashcard extends StatefulWidget {
+  const ResizableFlashcard({super.key, required this.width, required this.height,
+    required this.maxWidth, required this.child, this.onResize});
+
+  final double width, height, maxWidth;
+  final Widget child;
+  final void Function(double width, double height)? onResize;
+
+  @override
+  State<ResizableFlashcard> createState() => _ResizableFlashcardState();
+}
+
+class _ResizableFlashcardState extends State<ResizableFlashcard> {
+  Size? _preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = _preview?.width ?? math.min(widget.width, widget.maxWidth);
+    final height = _preview?.height ?? widget.height;
+    final app = LocalPathScope.maybeOf(context);
+    return SizedBox(width: width, height: height, child: Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        if (widget.onResize != null)
+          Positioned(right: 0, bottom: 0, child: Listener(
+            onPointerDown: (event) => app?.claimedPointers.add(event.pointer),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.resizeUpLeftDownRight,
+              child: Tooltip(message: 'Resize flashcard', child: GestureDetector(
+                key: const ValueKey('flashcard-resize-handle'),
+                behavior: HitTestBehavior.opaque,
+                dragStartBehavior: DragStartBehavior.down,
+                onPanStart: (_) => _preview = Size(width, height),
+                onPanUpdate: (event) {
+                  final start = _preview;
+                  if (start == null) return;
+                  setState(() => _preview = Size(
+                    (start.width + event.delta.dx).clamp(
+                        math.min(100.0, widget.maxWidth), widget.maxWidth),
+                    (start.height + event.delta.dy).clamp(104.0, 800.0),
+                  ));
+                },
+                onPanCancel: () => setState(() => _preview = null),
+                onPanEnd: (_) {
+                  final size = _preview;
+                  setState(() => _preview = null);
+                  if (size != null && size != Size(
+                      math.min(widget.width, widget.maxWidth), widget.height)) {
+                    widget.onResize!(size.width, size.height);
+                  }
+                },
+                child: const SizedBox.square(dimension: 20,
+                    child: Icon(Icons.south_east, size: 12)),
+              )),
+            ),
+          )),
+      ],
+    ));
+  }
+}
 
 class FlipCard extends StatefulWidget {
   const FlipCard({
@@ -303,6 +367,7 @@ class _EditCardDialogState extends State<_EditCardDialog> {
 
   void _submit() =>
       Navigator.of(context).pop(CardFaces(front: _front.text, back: _back.text,
+        width: widget.card?.width, height: widget.card?.height,
           frontTitle: _frontTitle.text.trim(), backTitle: _backTitle.text.trim()));
 
   @override

@@ -104,21 +104,29 @@ class CardFaces {
     required this.back,
     this.frontTitle = '',
     this.backTitle = '',
+    this.width,
+    this.height,
   });
 
   final String front;
   final String back;
   final String frontTitle;
   final String backTitle;
+  final double? width, height;
+
+  CardFaces resized(double width, double height) => CardFaces(
+      front: front, back: back, frontTitle: frontTitle, backTitle: backTitle,
+      width: width, height: height);
 
   String toInlineSource() {
-    if (frontTitle.isEmpty && backTitle.isEmpty &&
+    if (width == null && height == null && frontTitle.isEmpty && backTitle.isEmpty &&
         !_frontDelimiter.hasMatch(front) && !_backDelimiter.hasMatch(back)) {
       return '?[$front]($back)';
     }
     // JSON keeps titles and literal brackets, parentheses, and line breaks
     // in a single source line, so line-based scheduling still works.
-    return '?[card]{${jsonEncode([front, back, frontTitle, backTitle])}}';
+    return '?[card]{${jsonEncode([front, back, frontTitle, backTitle,
+        if (width != null || height != null) ...[width, height]])}}';
   }
 
   static final _frontDelimiter = RegExp(r'[\]\r\n]');
@@ -135,9 +143,15 @@ CardFaces? inlineCardAtLine(String line) {
   }
   try {
     final fields = jsonDecode(encoded);
-    if (fields is List && fields.length == 4 && fields.every((v) => v is String)) {
+    if (fields is List && (fields.length == 4 || fields.length == 6) &&
+        fields.take(4).every((v) => v is String)) {
+      double? size(int index, double min, double max) {
+        final value = fields.length > index ? fields[index] : null;
+        return value is num && value.isFinite ? value.toDouble().clamp(min, max) : null;
+      }
       return CardFaces(front: fields[0] as String, back: fields[1] as String,
-          frontTitle: fields[2] as String, backTitle: fields[3] as String);
+          frontTitle: fields[2] as String, backTitle: fields[3] as String,
+          width: size(4, 100, 4000), height: size(5, 104, 800));
     }
   } on FormatException {
     return null;

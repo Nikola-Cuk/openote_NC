@@ -32,6 +32,7 @@ import 'live_markdown_controller.dart';
 import 'onote_text_editor.dart';
 import 'unicode_input.dart';
 import '../ui/context_menus.dart';
+import '../ui/selection_format_menu.dart';
 import '../ui/insert_catalog.dart' show showInsertIntoFrame;
 import '../ui/link_dialog.dart';
 import '../ui/protect_dialog.dart' show confirmWindowOnto;
@@ -56,10 +57,12 @@ class LiveMarkdownEngine extends OnoteTextEditor {
     final app = s.app;
     final block = s.block;
     final readOnly = block.textLocked;
+    final source = deserialize(block.content);
     final view = Padding(
       padding: s.inset,
       child: MarkdownView(
-        text: deserialize(block.content),
+        text: source,
+        paragraphAlignment: noteTextAlign(block.content['textAlign']),
         baseStyle: s.baseStyle,
         onWikiLink: (label, id) => app.openWikiLink(label, id),
         // In-flow images (Data Model §5.1): resolve sha256: refs from the
@@ -98,6 +101,15 @@ class LiveMarkdownEngine extends OnoteTextEditor {
         tagsByLine: NoteTag.byLine(block.content),
         onToggleTag: readOnly ? null : (line, checked) =>
             app.setTagChecked(block.id, line, checked),
+        onResizeCard: readOnly || block.locked ? null : (newText) {
+          if (!identical(app.blockById(block.id), block) ||
+              block.locked || block.textLocked ||
+              (app.pageId != null && app.isLocked(app.pageId!)) ||
+              deserialize(block.content) != source) return;
+          app.pushUndo();
+          serialize(block.content, newText);
+          app.updateBlock(block);
+        },
         onToggleCheckbox: readOnly ? null : (newText) {
           if (block.textLocked) return;
           app.pushUndo();
@@ -1548,6 +1560,7 @@ class _LiveMarkdownSession extends OnoteEditSession {
       listenable: Listenable.merge([_focus, _mathFocus, _atomFocus]),
       builder: (context, _) => TextField(
       controller: controller,
+      textAlign: noteTextAlign(app.blockById(blockId)?.content['textAlign']),
       focusNode: _focus,
       // Fires ONCE, after the caret has been placed, and never for a tap
       // that landed on the equation itself (that one is the atom's own
@@ -1655,6 +1668,24 @@ class _LiveMarkdownSession extends OnoteEditSession {
         // [onoteTextContextMenu].
         return onoteTextContextMenu(
             context, editable, [
+              ...selectionFormatMenu(_lastContext ?? context, editable, app, controller,
+                save: onChanged,
+                bold: () => app.wrapSelection('**'),
+                useColor: (hex, background) {
+                  if (background) {
+                    app.applyHighlightColor(hex);
+                  } else {
+                    app.applyTextColor(hex);
+                  }
+                },
+                align: (alignment) {
+                  if (host == null || host.textLocked ||
+                      !identical(host, app.blockById(blockId))) return;
+                  app.pushUndo();
+                  host.content['textAlign'] = alignment.name;
+                  app.updateBlock(host);
+                },
+              ),
               if (host != null && app.canInsertIntoFrame(host))
                 ContextMenuButtonItem(
                   label: '${Localizations.of<L>(context, L)?.insertIntoFrame ?? 'Insert into frame'}…',

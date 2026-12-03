@@ -83,6 +83,8 @@ class MarkdownView extends StatefulWidget {
     required this.baseStyle,
     this.onPictureMenu,
     this.onToggleCheckbox,
+    this.onResizeCard,
+    this.paragraphAlignment = TextAlign.left,
     this.onWikiLink,
     this.imageResolver,
     this.tagsByLine = const {},
@@ -93,9 +95,11 @@ class MarkdownView extends StatefulWidget {
 
   final String text;
   final TextStyle baseStyle;
+  final TextAlign paragraphAlignment;
 
   /// Called with the new full text when a checkbox line is toggled.
   final void Function(String newText)? onToggleCheckbox;
+  final void Function(String newText)? onResizeCard;
 
   /// Tags on this block, by 0-based line index (TEXT-5). Rendered as markers
   /// in the line's left gutter — OneNote's model, where a tag decorates a
@@ -236,7 +240,11 @@ class _MarkdownViewState extends State<MarkdownView> {
     if (inFence) flushFence();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: switch (widget.paragraphAlignment) {
+        TextAlign.center => CrossAxisAlignment.center,
+        TextAlign.right => CrossAxisAlignment.end,
+        _ => CrossAxisAlignment.start,
+      },
       mainAxisSize: MainAxisSize.min,
       children: children.isEmpty ? [Text(' ', style: baseStyle)] : children,
     );
@@ -516,11 +524,20 @@ class _MarkdownViewState extends State<MarkdownView> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: LayoutBuilder(
-          builder: (context, cons) => SizedBox(
-            width: inlineCardWidth(cons.maxWidth.isFinite
+          builder: (context, cons) {
+            final maxWidth = inlineCardWidth(cons.maxWidth.isFinite
                 ? cons.maxWidth - kEditorCaretMargin
-                : null),
-            height: kInlineCardHeight,
+                : null);
+            return ResizableFlashcard(
+            width: card.width ?? maxWidth,
+            maxWidth: maxWidth,
+            height: card.height ?? kInlineCardHeight,
+            onResize: widget.onResizeCard == null ? null : (width, height) {
+              final lines = widget.text.split('\n');
+              if (index >= lines.length || lines[index] != line) return;
+              lines[index] = card.resized(width, height).toInlineSource();
+              widget.onResizeCard!(lines.join('\n'));
+            },
             child: FlipCard(
               front: card.front,
               back: card.back,
@@ -528,7 +545,8 @@ class _MarkdownViewState extends State<MarkdownView> {
               backTitle: card.backTitle,
               compact: true,
             ),
-          ),
+          );
+          },
         ),
       );
     }
@@ -787,6 +805,20 @@ TextStyle inlineRunStyle(MdMatch c, TextStyle acc,
       return acc.copyWith(backgroundColor: defaultHighlight(dark));
     case MdInline.highlightColour:
       return acc.copyWith(backgroundColor: inlineHighlightColour(c.target!, dark));
+    case MdInline.typography:
+      final target = c.target!;
+      if (target.startsWith(':')) return acc;
+      if (target.startsWith('%')) {
+        final points = double.tryParse(target.substring(1));
+        return points == null ? acc : acc.copyWith(fontSize: points.clamp(6, 96) * 120 / 72);
+      }
+      try {
+        return acc.copyWith(fontFamily: Uri.decodeComponent(target.substring(1)));
+      } on FormatException {
+        return acc;
+      } on ArgumentError {
+        return acc;
+      }
     case MdInline.colour:
       return _inked(acc, inlineHexColour(c.target!));
     case MdInline.subscript:
@@ -950,6 +982,7 @@ void _inlineInto(
       // scanned again with this run's style added, so `**{{#e53935 x}}**`
       // and `{{#e53935 **x**}}` are both bold red, rather than bold with
       // `{{#e53935 x}}` written in it. See [inlineKindNests].
+      case MdInline.typography:
       case MdInline.colour:
       case MdInline.highlightColour:
       case MdInline.boldItalic:

@@ -124,13 +124,31 @@ class _FlashcardBlockViewState extends State<FlashcardBlockView> {
     // The SAME card the in-flow form draws (editor/flashcard_view.dart). One
     // widget, so a card is one object whether it is a block on the page or a
     // line inside a paragraph — two that merely looked alike would drift.
-    return FlipCard(
+    final block = widget.block;
+    return LayoutBuilder(builder: (context, constraints) {
+      final maxWidth = constraints.hasBoundedWidth ? constraints.maxWidth : block.w;
+      return Align(alignment: Alignment.topLeft, heightFactor: 1, child: ResizableFlashcard(
+        width: (block.content['cardWidth'] as num?)?.toDouble() ?? maxWidth,
+        height: (block.content['cardHeight'] as num?)?.toDouble() ?? kInlineCardHeight,
+        maxWidth: maxWidth,
+        onResize: block.locked || block.textLocked ? null : (width, height) {
+          final app = widget.app;
+          if (!identical(block, app.blockById(block.id)) ||
+              (app.pageId != null && app.isLocked(app.pageId!))) return;
+          app.pushUndo();
+          block.content['cardWidth'] = width;
+          block.content['cardHeight'] = height;
+          app.updateBlock(block);
+        },
+        child: FlipCard(
       front: _frontText,
       back: _backText,
       frontTitle: _frontLabel,
       backTitle: _backLabel,
       trailing: _iconButton(Icons.edit_outlined, 'Edit this card', _startEditing),
-    );
+        ),
+      ));
+    });
   }
 
   Widget _iconButton(IconData icon, String tooltip, VoidCallback onTap) =>

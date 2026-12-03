@@ -52,7 +52,7 @@ class TableBlockView extends StatelessWidget {
             // past every table edit to whatever preceded the table.
             if (pushUndo) app.pushUndo();
             final b = _live;
-            b.content['cells'] = next.cells;
+            b.content.addAll(next.toContent());
             if (next.colWidths.isEmpty) {
               b.content.remove('colWidths');
             } else {

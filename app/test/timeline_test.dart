@@ -266,8 +266,10 @@ void main() {
       details: const TimelineEventDetails(offsetY: 95, offsetX: 290));
     final followUp = TimelineEvent(title: 'Follow up', day: DateTime(2026, 12, 31));
     final reminder = DateTime(2026, 12, 14, 9);
-    app.saveTimelineEvent(block, event, reminderAt: reminder, changeReminder: true);
-    app.saveTimelineEvent(block, followUp);
+    await t.runAsync(() async {
+      app.saveTimelineEvent(block, event, reminderAt: reminder, changeReminder: true);
+      app.saveTimelineEvent(block, followUp);
+    });
     await t.pumpWidget(MaterialApp(home: Scaffold(body: Align(
       alignment: Alignment.topLeft,
       child: SizedBox(width: 415, height: 350,
@@ -287,7 +289,9 @@ void main() {
       (widget) => widget is Material && widget.elevation == 3,
     )), findsOneWidget);
 
-    app.saveTimelineEvent(block, followUp, reminderAt: reminder, changeReminder: true);
+    await t.runAsync(() async {
+      app.saveTimelineEvent(block, followUp, reminderAt: reminder, changeReminder: true);
+    });
     await t.pumpAndSettle();
     await t.ensureVisible(mark);
     await t.tap(mark);
@@ -297,9 +301,11 @@ void main() {
     await t.tap(find.text('Follow up · 31.12.2026'));
     await t.pumpAndSettle();
 
-    app.saveTimelineEvent(block, event,
-      reminderAt: DateTime(2027, 1, 2, 9), changeReminder: true);
-    app.saveTimelineEvent(block, followUp, changeReminder: true);
+    await t.runAsync(() async {
+      app.saveTimelineEvent(block, event,
+        reminderAt: DateTime(2027, 1, 2, 9), changeReminder: true);
+      app.saveTimelineEvent(block, followUp, changeReminder: true);
+    });
     await t.pumpAndSettle();
     final movedMarker = find.byKey(const ValueKey('timeline-reminder-02.01.2027'));
     expect(mark, findsNothing);

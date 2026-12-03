@@ -44,6 +44,7 @@ enum MdInline {
   /// see inside a half-filled fraction.
   mathEmpty,
   colour,
+  typography,
   boldItalic,
   bold,
   italic,
@@ -240,9 +241,13 @@ const String _colour =
 ///
 /// One level, which is what the toolbar can produce; the inner run's own text
 /// may not contain `}}`.
-const String _braceBody =
-    r'((?:\{\{[#=][0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})? (?:(?!\}\})[^\n])+\}\}'
-    r'|(?!\}\})[^\n])+?)';
+const _typographyTarget = r"(?:@[A-Za-z0-9_.!~*'()%\-]+|%[0-9]{1,3}(?:\.[0-9]+)?|:(?:left|center|right))";
+const _braceTarget = r'(?:[#=][0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?|' + _typographyTarget + ')';
+const _braceChar = r'(?!\}\})[^\n]';
+const _braceLeaf = r'\{\{' + _braceTarget + ' ' + _braceChar + r'+\}\}';
+const _braceNested = r'\{\{' + _braceTarget + ' (?:' + _braceLeaf + '|' + _braceChar + r')+\}\}';
+const _braceBody = '(' + '(?:' + _braceNested + '|' + _braceLeaf + '|' + _braceChar + ')+?)';
+const _typography = r'(\{\{(' + _typographyTarget + ') ' + _braceBody + r'\}\})';
 
 /// `{{=RRGGBB text}}` — [_colour]'s shape, `=` for `#`, and the same
 /// one-level body so that highlighting part of a highlighted phrase reads
@@ -290,6 +295,7 @@ const _order = <MapEntry<MdInline, int>>[
   MapEntry(MdInline.atom, 3), // outer, alt, id
   MapEntry(MdInline.wikiLink, 3), // outer, label, id
   MapEntry(MdInline.extLink, 3), // outer, label, url
+  MapEntry(MdInline.typography, 3),
   MapEntry(MdInline.colour, 3), // outer, hex, text
   MapEntry(MdInline.highlightColour, 3), // outer, hex, text
   MapEntry(MdInline.boldItalic, 2),
@@ -328,6 +334,7 @@ String _patternFor(MdInline k) => switch (k) {
       MdInline.wikiLink => _wiki,
       MdInline.extLink => _link,
       MdInline.colour => _colour,
+      MdInline.typography => _typography,
       MdInline.highlightColour => _highColour,
       MdInline.boldItalic => _bi,
       MdInline.bold => _b,
@@ -419,12 +426,13 @@ MdMatch classifyInline(RegExpMatch m) {
               inner: m.group(base + 1)!,
               label: m.group(base + 1),
               target: m.group(base + 2));
+        case MdInline.typography:
         case MdInline.colour:
         case MdInline.highlightColour:
           final hex = m.group(base + 1)!;
           return MdMatch(
               kind: e.key,
-              openLen: hex.length + 4, // '{{#' or '{{=', the hex, and a space
+              openLen: hex.length + (e.key == MdInline.typography ? 3 : 4), // '{{#' or '{{=', the hex, and a space
               closeLen: 2,
               inner: m.group(base + 2)!,
               target: hex);
@@ -479,6 +487,7 @@ bool inlineKindNests(MdInline k) => switch (k) {
       MdInline.highlight ||
       MdInline.highlightColour ||
       MdInline.colour ||
+      MdInline.typography ||
       MdInline.subscript ||
       MdInline.superscript ||
       MdInline.extLink =>

@@ -150,6 +150,8 @@ class TableData {
     required this.cells,
     required this.colWidths,
     this.impliedColWidths = const [],
+    this.fontFamily,
+    this.fontSize,
   });
 
   /// Rows of plain strings, rectangular.
@@ -178,6 +180,13 @@ class TableData {
   /// it and grows past it when its contents no longer fit. Drag such a column
   /// and the number moves to [colWidths], where it does mean exactly.
   final List<double> impliedColWidths;
+  final String? fontFamily;
+  final double? fontSize;
+
+  TableData withTypography({String? family, double? size}) => TableData(
+    cells: cells, colWidths: colWidths, impliedColWidths: impliedColWidths,
+    fontFamily: family ?? fontFamily, fontSize: size ?? fontSize,
+  );
 
   /// Read a table out of any block content, normalising exactly as the table
   /// editor always has.
@@ -225,11 +234,18 @@ class TableData {
       cells: grid,
       colWidths: widths(content['colWidths']),
       impliedColWidths: widths(content['impliedColWidths']),
+      fontFamily: content['font'] is String ? content['font'] as String : null,
+      fontSize: switch (content['fontSize']) {
+        final num size when size.isFinite && size > 0 => size.toDouble(),
+        _ => null,
+      },
     );
   }
 
   Map<String, dynamic> toContent() => {
         'cells': [for (final r in cells) [...r]],
+        if (fontFamily != null) 'font': fontFamily,
+        if (fontSize != null) 'fontSize': fontSize,
         if (colWidths.isNotEmpty) 'colWidths': [...colWidths],
         if (impliedColWidths.isNotEmpty)
           'impliedColWidths': [...impliedColWidths],
@@ -282,7 +298,7 @@ class TableData {
     return TableData(
         cells: grid,
         colWidths: colWidths,
-        impliedColWidths: impliedColWidths);
+        impliedColWidths: impliedColWidths, fontFamily: fontFamily, fontSize: fontSize);
   }
 
   /// An empty row inserted at [at] (`rows` appends).
@@ -293,7 +309,7 @@ class TableData {
     return TableData(
         cells: grid,
         colWidths: colWidths,
-        impliedColWidths: impliedColWidths);
+        impliedColWidths: impliedColWidths, fontFamily: fontFamily, fontSize: fontSize);
   }
 
   /// An empty column inserted at [at] (`cols` appends).
@@ -307,7 +323,8 @@ class TableData {
     if (w.isNotEmpty) w.insert(i.clamp(0, w.length), 0.0);
     final im = [...impliedColWidths];
     if (im.isNotEmpty) im.insert(i.clamp(0, im.length), 0.0);
-    return TableData(cells: grid, colWidths: w, impliedColWidths: im);
+    return TableData(cells: grid, colWidths: w, impliedColWidths: im,
+        fontFamily: fontFamily, fontSize: fontSize);
   }
 
   /// Without row [at]. The last row is never removed — a table with no rows
@@ -318,7 +335,7 @@ class TableData {
     return TableData(
         cells: grid,
         colWidths: colWidths,
-        impliedColWidths: impliedColWidths);
+        impliedColWidths: impliedColWidths, fontFamily: fontFamily, fontSize: fontSize);
   }
 
   /// Without column [at]. The last column is never removed, as above.
@@ -329,12 +346,14 @@ class TableData {
     if (at < w.length) w.removeAt(at);
     final im = [...impliedColWidths];
     if (at < im.length) im.removeAt(at);
-    return TableData(cells: grid, colWidths: w, impliedColWidths: im);
+    return TableData(cells: grid, colWidths: w, impliedColWidths: im,
+        fontFamily: fontFamily, fontSize: fontSize);
   }
 
   /// Same cells, same widths — the test the converter runs before it writes.
   bool sameAs(TableData other) {
-    if (rows != other.rows || cols != other.cols) return false;
+    if (rows != other.rows || cols != other.cols ||
+        fontFamily != other.fontFamily || fontSize != other.fontSize) return false;
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
         if (cells[r][c] != other.cells[r][c]) return false;

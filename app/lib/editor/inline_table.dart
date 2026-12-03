@@ -3,6 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../ui/local_path_links.dart';
+import '../ui/font_picker.dart';
+import '../ui/selection_format_menu.dart';
+import '../markdown/md_syntax.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
@@ -729,7 +732,8 @@ class _InlineTableState extends State<InlineTable> {
         _ctls[r][c].text = next.cells[r][c];
       }
     }
-    if (!textChanged && _sameWidths(next.colWidths, _data.colWidths)) return;
+    if (!textChanged && _sameWidths(next.colWidths, _data.colWidths) &&
+        next.fontFamily == _data.fontFamily && next.fontSize == _data.fontSize) return;
     setState(() => _data = next);
   }
 
@@ -1112,7 +1116,8 @@ class _InlineTableState extends State<InlineTable> {
     // One undo step for a whole drag, not one per pointer sample: an undo
     // entry is the encoded page, and a hundred a second of them is the
     // freeze-then-crash this had before the flag existed.
-    _write(TableData(cells: _data.cells, colWidths: w),
+    _write(TableData(cells: _data.cells, colWidths: w, impliedColWidths: _data.impliedColWidths,
+        fontFamily: _data.fontFamily, fontSize: _data.fontSize),
         structural: !_dragging);
     setState(() {});
   }
@@ -1150,6 +1155,26 @@ class _InlineTableState extends State<InlineTable> {
   /// table's actions above the cell's own cut/copy/paste, instead of two
   /// stacked on top of each other — the same defect an inline equation's menu
   /// had, and the same fix.
+  TextAlign _cellAlign(String source) =>
+      noteTextAlign(RegExp(r'^\{\{:(left|center|right) ').firstMatch(source)?.group(1));
+
+  void _alignCell(int r, int c, TextAlign alignment) {
+    final controller = _ctls[r][c];
+    final source = controller.text;
+    final lines = source.split('\n').map((line) {
+      final match = mdInlineRe.matchAsPrefix(line);
+      final run = match == null ? null : classifyInline(match);
+      final text = run?.kind == MdInline.typography &&
+          run!.target!.startsWith(':') && match!.end == line.length ? run.inner : line;
+      return text.isEmpty || alignment == TextAlign.left
+          ? text : '{{:§{alignment.name} $text}}';
+    });
+    final next = lines.join('\n');
+    if (next == source) return;
+    controller.text = next;
+    _write(_data.withCell(r, c, next), structural: true);
+  }
+
   Widget _cellMenu(
       BuildContext context, EditableTextState field, int r, int c) {
     final l = L.of(context);
@@ -1167,6 +1192,22 @@ class _InlineTableState extends State<InlineTable> {
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: field.contextMenuAnchors,
       buttonItems: [
+        ...selectionFormatMenu(this.context, field, app, _ctls[r][c],
+          save: (value) => _write(_data.withCell(r, c, value), structural: true),
+          align: (alignment) => _alignCell(r, c, alignment),
+        ),
+        item('Table font…', true, () async {
+          final font = await showFontPicker(this.context, current: _data.fontFamily);
+          if (font != null && mounted) {
+            _write(_data.withTypography(family: font), structural: true);
+          }
+        }),
+        item('Table font size…', true, () async {
+          final points = await showTextSizePicker(this.context);
+          if (points != null && mounted) {
+            _write(_data.withTypography(size: points * 120 / 72), structural: true);
+          }
+        }),
         item(l.tableRowAbove, true,
             () => _restructure(_data.insertRow(r), focus: (row: r, col: c))),
         item(
@@ -1208,6 +1249,8 @@ class _InlineTableState extends State<InlineTable> {
   // ── Drawing ──────────────────────────────────────────────────────────────
 
   TextStyle _cellStyle(int r) => widget.style.copyWith(
+        fontFamily: _data.fontFamily,
+        fontSize: _data.fontSize,
         fontWeight: r == 0 ? FontWeight.w600 : FontWeight.w400,
         color: widget.dark ? OnoteColors.moon100 : OnoteColors.graphite700,
         height: widget.style.height ?? 1.35,
@@ -1222,7 +1265,7 @@ class _InlineTableState extends State<InlineTable> {
     // being reconstructed to notice anything.
     final live = widget.binding.read();
     final shapeChanged = live.rows != _rows || live.cols != _cols;
-    if (shapeChanged) _data = live;
+    if (shapeChanged || live.fontFamily != _data.fontFamily || live.fontSize != _data.fontSize) _data = live;
     if (widget.editable && (shapeChanged || _ctls.isEmpty)) {
       _build(_data);
     } else if (!widget.editable && _ctls.isNotEmpty) {
@@ -1447,6 +1490,7 @@ class _InlineTableState extends State<InlineTable> {
       TextSpan(
           children: inlineSpans(
               text.isEmpty ? ' ' : text, style, widget.dark, widget.onWikiLink)),
+      textAlign: _cellAlign(text),
       style: style,
     );
   }
@@ -1465,6 +1509,7 @@ class _InlineTableState extends State<InlineTable> {
         // caret was somewhere else entirely. A key makes that a new field.
         key: ObjectKey(_nodes[r][c]),
         controller: _ctls[r][c],
+        textAlign: _cellAlign(_data.cells[r][c]),
         focusNode: _nodes[r][c],
         maxLines: null,
         style: style,

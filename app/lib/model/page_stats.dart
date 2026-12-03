@@ -351,6 +351,7 @@ String _inlineText(String line, {bool preserveContent = false}) {
         // A pasted address IS one thing on the page, and a marker counting an
         // essay would count it once.
         out.write(preserveContent ? m[0] : ' • ');
+      case MdInline.typography:
       case MdInline.colour:
       case MdInline.highlightColour:
       case MdInline.boldItalic:

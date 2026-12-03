@@ -2674,6 +2674,7 @@ void showDeletedSnackBar(
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(SnackBar(
     content: Text(text),
+    showCloseIcon: true,
     action: SnackBarAction(
         label: l.navUndo, onPressed: () => app.undoNodeDelete(node.id)),
   ));
