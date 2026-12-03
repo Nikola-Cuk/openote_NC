@@ -1162,10 +1162,11 @@ class _InlineTableState extends State<InlineTable> {
     final controller = _ctls[r][c];
     final source = controller.text;
     final lines = source.split('\n').map((line) {
-      final match = mdInlineRe.matchAsPrefix(line);
-      final run = match == null ? null : classifyInline(match);
-      final text = run?.kind == MdInline.typography &&
-          run!.target!.startsWith(':') && match!.end == line.length ? run.inner : line;
+      final match = mdInlineRe.firstMatch(line);
+      final run = match != null && match.start == 0 && match.end == line.length
+          ? classifyInline(match) : null;
+      final text = run != null && run.kind == MdInline.typography &&
+          run.target!.startsWith(':') ? run.inner : line;
       return text.isEmpty || alignment == TextAlign.left
           ? text : '{{:§{alignment.name} $text}}';
     });
