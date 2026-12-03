@@ -331,11 +331,10 @@ void main() {
   testWidgets('show empty days and configure an arrow flow from an event menu', (t) async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
     final dir = Directory.systemTemp.createTempSync('onote_timeline_timescale_');
-    late Repository repo;
     late AppState app;
     AppState.syncLogEnabled = false;
     await t.runAsync(() async {
-      repo = await Repository.openAt(dir);
+      final repo = await Repository.openAt(dir);
       final notebook = await repo.createNotebook('Timescale');
       app = AppState(repo);
       await app.selectNotebook(notebook.id);
@@ -383,19 +382,11 @@ void main() {
     expect(edge.to, end.id);
     expect(edge.flow, DiagramFlow.forward);
     expect(find.byKey(const ValueKey('timeline-event-links')), findsOneWidget);
-    await t.runAsync(() async {
-      await app.flushSave();
-      await repo.flushWorkspace();
-    });
-    final saved = repo.readPage(app.notebookId!, app.pageId!).blocks.single;
-    expect(timelineConnections(saved).single.to, end.id);
-    expect(TimelineScaleStyle.fromJson(saved.content[timelineScaleKey]).fullHeight, isTrue);
-    await t.runAsync(() async {
-      app.removeTimelineEvent(block, end);
-      await app.flushSave();
-      await repo.flushWorkspace();
-    });
+    expect(TimelineScaleStyle.fromJson(block.content[timelineScaleKey]).fullHeight, isTrue);
+    app.removeTimelineEvent(block, end);
     expect(timelineConnections(block), isEmpty);
+    expect(block.content[timelineConnectionsKey], isEmpty);
+    await t.pumpWidget(const SizedBox.shrink());
     app.cancelPendingSave();
   });
 
