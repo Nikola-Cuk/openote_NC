@@ -333,6 +333,7 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('onote_timeline_timescale_');
     late Repository repo;
     late AppState app;
+    AppState.syncLogEnabled = false;
     await t.runAsync(() async {
       repo = await Repository.openAt(dir);
       final notebook = await repo.createNotebook('Timescale');
@@ -342,6 +343,7 @@ void main() {
     });
     addTearDown(() {
       app.dispose();
+      AppState.syncLogEnabled = true;
       try { dir.deleteSync(recursive: true); } on FileSystemException { }
     });
     final block = app.blocks.single;
@@ -381,11 +383,18 @@ void main() {
     expect(edge.to, end.id);
     expect(edge.flow, DiagramFlow.forward);
     expect(find.byKey(const ValueKey('timeline-event-links')), findsOneWidget);
-    await t.runAsync(app.flushSave);
+    await t.runAsync(() async {
+      await app.flushSave();
+      await repo.flushWorkspace();
+    });
     final saved = repo.readPage(app.notebookId!, app.pageId!).blocks.single;
     expect(timelineConnections(saved).single.to, end.id);
     expect(TimelineScaleStyle.fromJson(saved.content[timelineScaleKey]).fullHeight, isTrue);
-    app.removeTimelineEvent(block, end);
+    await t.runAsync(() async {
+      app.removeTimelineEvent(block, end);
+      await app.flushSave();
+      await repo.flushWorkspace();
+    });
     expect(timelineConnections(block), isEmpty);
     app.cancelPendingSave();
   });
