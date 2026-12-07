@@ -7165,7 +7165,7 @@ class AppState extends ChangeNotifier
           run.close + run.strip == trimmed.length;
       final formatted = !wholeLine
           ? _wrapRun(trimmed, mark, close)
-          : trimmed.substring(run!.open + run.strip, run.close);
+          : trimmed.substring(run.open + run.strip, run.close);
       out.add('$lead$formatted$tail');
     }
     final next = out.join('\n');
