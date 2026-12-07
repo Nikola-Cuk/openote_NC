@@ -177,6 +177,40 @@ void main() {
     expect(app.pageId, betaPage);
     expect(results, findsNothing);
     expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+
+    await tester.enterText(search, 'Match');
+    await tester.pumpAndSettle();
+    bool selected(Finder label) =>
+        tester.widget<ListTile>(find.ancestor(of: label, matching: find.byType(ListTile))).selected;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(selected(second), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(selected(first), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(selected(second), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(app.pageId, alphaPage);
+    expect(results, findsNothing);
+
+    await tester.enterText(search, 'Match second');
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(app.pageId, betaPage);
+    expect(results, findsNothing);
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
     app.cancelPendingSave();
   });
 }

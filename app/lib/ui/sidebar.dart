@@ -247,6 +247,7 @@ class _SidebarState extends State<Sidebar> {
   final _searchFocus = FocusNode();
   final _searchOverlay = OverlayPortalController();
   final _searchAnchor = LayerLink();
+  final _selectedSearchRow = GlobalKey();
   final _tabKeys = <String, GlobalKey>{};
   final _tabScroll = ScrollController();
   final _sectionTabScroll = ScrollController();
@@ -258,7 +259,7 @@ class _SidebarState extends State<Sidebar> {
   NotebookSearchHit? _selectedHit;
   (int, NotebookSearchHit)? _lastSearchTap;
   _DoubleTapGate _searchTaps = _DoubleTapGate();
-  bool _openingMatch = false;
+  NotebookSearchHit? _openingMatch;
   NotebookSearchHit? _queuedMatch;
 
   AppState get app => widget.app;
@@ -746,20 +747,13 @@ class _SidebarState extends State<Sidebar> {
             child: SizedBox(
               height: 32,
               child: Focus(
-                onKeyEvent: (_, event) {
-                  if (event is! KeyDownEvent ||
-                      event.logicalKey != LogicalKeyboardKey.escape) {
-                    return KeyEventResult.ignored;
-                  }
-                  return _dismissSearch()
-                      ? KeyEventResult.handled
-                      : KeyEventResult.ignored;
-                },
+                onKeyEvent: (_, event) => _onSearchKey(event),
                 child: TextField(
                   key: const ValueKey('notebook-search'),
                   focusNode: _searchFocus,
                   controller: _searchCtl,
                   onChanged: _changeSearch,
+                  onSubmitted: (_) => _submitSearch(),
                   style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
                     isDense: true,
@@ -800,7 +794,54 @@ class _SidebarState extends State<Sidebar> {
 
   (String, String?, int)? _searchKey;
   List<NotebookSearchHit> _currentMatches = const [];
+  List<NotebookSearchHit> _loadedOtherMatches = const [];
   Future<List<NotebookSearchHit>>? _otherMatches;
+
+  List<NotebookSearchHit> get _visibleHits => _searchKey == null
+      ? const [] : [..._currentMatches, ..._loadedOtherMatches];
+
+  KeyEventResult _onSearchKey(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      return _dismissSearch() ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed || keyboard.isShiftPressed ||
+        keyboard.isAltPressed || keyboard.isMetaPressed) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      return _submitSearch() ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    if (key != LogicalKeyboardKey.arrowDown && key != LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.ignored;
+    }
+    final hits = _visibleHits;
+    if (hits.isEmpty) return KeyEventResult.ignored;
+    final current = _selectedHit;
+    final selected = current == null ? -1 : hits.indexOf(current);
+    final next = selected < 0 ? 0
+        : (selected + (key == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, hits.length - 1);
+    setState(() => _selectedHit = hits[next]);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _selectedSearchRow.currentContext;
+      if (mounted && row != null) {
+        Scrollable.ensureVisible(row, alignmentPolicy: key == LogicalKeyboardKey.arrowDown
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+            : ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      }
+    });
+    return KeyEventResult.handled;
+  }
+
+  bool _submitSearch() {
+    final hits = _visibleHits;
+    if (hits.isEmpty) return false;
+    final current = _selectedHit;
+    final selected = current == null ? -1 : hits.indexOf(current);
+    _openMatch(selected < 0 ? hits.first : hits[selected]);
+    _dismissSearch();
+    return true;
+  }
 
   void _prepareSearch(String q) {
     final notebook = app.notebookId;
@@ -812,7 +853,14 @@ class _SidebarState extends State<Sidebar> {
     _searchKey = key;
     final active = app.notebooks.where((nb) => nb.id == _searchOrigin).firstOrNull;
     _currentMatches = active == null ? const [] : app.searchNotebook(active, q);
-    _otherMatches = _scanOtherNotebooks(q, key);
+    _loadedOtherMatches = const [];
+    final scan = _scanOtherNotebooks(q, key);
+    late final Future<List<NotebookSearchHit>> result;
+    result = scan.then((matches) {
+      if (mounted && identical(_otherMatches, result)) _loadedOtherMatches = matches;
+      return matches;
+    });
+    _otherMatches = result;
   }
 
   Future<List<NotebookSearchHit>> _scanOtherNotebooks(
@@ -834,11 +882,11 @@ class _SidebarState extends State<Sidebar> {
   }
 
   Future<void> _openMatch(NotebookSearchHit hit) async {
-    if (_openingMatch) {
-      if (hit != _selectedHit) _queuedMatch = hit;
+    if (_openingMatch != null) {
+      if (hit != _openingMatch) _queuedMatch = hit;
       return;
     }
-    _openingMatch = true;
+    _openingMatch = hit;
     setState(() => _selectedHit = hit);
     try {
       if (app.notebookId != hit.notebookId) {
@@ -851,7 +899,7 @@ class _SidebarState extends State<Sidebar> {
         await app.activateSection(hit.nodeId);
       }
     } finally {
-      _openingMatch = false;
+      _openingMatch = null;
       final next = _queuedMatch;
       _queuedMatch = null;
       if (mounted && next != null) await _openMatch(next);
@@ -910,7 +958,9 @@ class _SidebarState extends State<Sidebar> {
       color: Theme.of(context).colorScheme.primary,
     );
     return ListTile(
+      key: identical(hit, _selectedHit) ? _selectedSearchRow : null,
       selected: identical(hit, _selectedHit),
+      selectedTileColor: Theme.of(context).colorScheme.primary.withValues(alpha: .09),
       dense: true,
       visualDensity: VisualDensity.compact,
       leading: Icon(hit.content
