@@ -9,7 +9,7 @@ import '../export/markdown_export.dart';
 import '../export/open_export.dart';
 import '../export/pdf_export.dart';
 import '../export/pdf_vector_export.dart';
-import '../export/print_page.dart';
+import '../export/print_preview.dart';
 import '../editor/list_editing.dart';
 import '../markdown/md_syntax.dart';
 import '../markdown/md_render.dart' show inlineHighlightColour;
@@ -473,6 +473,20 @@ class _CommandBarState extends State<CommandBar> with MemoBuild<CommandBar> {
                       ),
                       ToolbarControl(
                         width: 40,
+                        icon: Icons.print_outlined,
+                        label: l.barExportPrint,
+                        onPressed: app.pageId == null
+                            ? null : () => showCanvasPrintPreview(context, app),
+                        inline: IconButton(
+                          icon: const Icon(Icons.print_outlined, size: 18),
+                          tooltip: l.barExportPrint,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: app.pageId == null
+                              ? null : () => showCanvasPrintPreview(context, app),
+                        ),
+                      ),
+                      ToolbarControl(
+                        width: 40,
                         icon: Icons.ios_share_outlined,
                         label: l.barExport,
                         inline: MenuAnchor(
@@ -506,7 +520,7 @@ class _CommandBarState extends State<CommandBar> with MemoBuild<CommandBar> {
                           ToolbarSubmenuItem(
                             icon: Icons.print_outlined,
                             label: l.barExportPrint,
-                            onPressed: () => printCurrentPage(app),
+                            onPressed: () => showCanvasPrintPreview(context, app),
                           ),
                           ToolbarSubmenuItem(
                             icon: Icons.image_outlined,
@@ -719,7 +733,7 @@ class _CommandBarState extends State<CommandBar> with MemoBuild<CommandBar> {
         MenuItemButton(
           leadingIcon: const Icon(Icons.print_outlined, size: 18),
           shortcut: const SingleActivator(LogicalKeyboardKey.keyP, control: true),
-          onPressed: () => printCurrentPage(app),
+          onPressed: () => showCanvasPrintPreview(context, app),
           child: Text(l.barExportPrint),
         ),
         MenuItemButton(

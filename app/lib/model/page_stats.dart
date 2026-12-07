@@ -359,6 +359,7 @@ String _inlineText(String line, {bool preserveContent = false}) {
       case MdInline.italic:
       case MdInline.strike:
       case MdInline.highlight:
+      case MdInline.raisedHighlight:
       case MdInline.underline:
       case MdInline.subscript:
       case MdInline.superscript:

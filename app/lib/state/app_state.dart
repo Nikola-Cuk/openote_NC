@@ -4649,7 +4649,7 @@ class AppState extends ChangeNotifier
   double navPagesW = 168; // pages column, px
   bool navCollapsed = false; // the whole navigator as a 44px rail
   PageNavigationLayout pageNavigationLayout = PageNavigationLayout.topTabs;
-  SectionNavigationLayout sectionNavigationLayout = SectionNavigationLayout.menu;
+  SectionNavigationLayout sectionNavigationLayout = SectionNavigationLayout.topTabs;
   LocalFolderManager localFolderManager = LocalFolderManager.explorer;
   String totalCommanderPath = '';
 
@@ -6990,6 +6990,10 @@ class AppState extends ChangeNotifier
     var s = math.min(sel.baseOffset, sel.extentOffset);
     var e = math.max(sel.baseOffset, sel.extentOffset);
     (s, e) = _visible(c, s, e);
+    if (mark == '!{' && c is LiveMarkdownController && s < e) {
+      s = math.min(e, math.max(s, c.proseStartAt(s)));
+      if (s == e) return;
+    }
 
     if (s == e) {
       // Ask about the CARET first, before expanding to a word. `_` is a word
@@ -7072,6 +7076,7 @@ class AppState extends ChangeNotifier
       if (nl >= 0) {
         // Multi-line: format each line's own text, so every marker pair
         // opens and closes on one line.
+        if (mark == '!{') pushUndo();
         _wrapEachLine(c, s, e, mark, close);
         return;
       }
@@ -7140,15 +7145,28 @@ class AppState extends ChangeNotifier
     final t = c.text;
     final region = t.substring(s, e);
     final out = <String>[];
+    var offset = s;
     for (final line in region.split('\n')) {
-      final trimmed = line.trim();
+      final prefix = mark == '!{' && c is LiveMarkdownController
+          ? (c.proseStartAt(offset) - offset).clamp(0, line.length)
+          : 0;
+      offset += line.length + 1;
+      final trimmed = line.substring(prefix).trim();
       if (trimmed.isEmpty) {
         out.add(line);
         continue;
       }
-      final lead = line.substring(0, line.indexOf(trimmed[0]));
+      final lead = line.substring(0, line.indexOf(trimmed[0], prefix));
       final tail = line.substring(lead.length + trimmed.length);
-      out.add('$lead${_wrapRun(trimmed, mark, close)}$tail');
+      final run = mark == '!{' && trimmed.length > mark.length + close.length
+          ? _runAround(trimmed, mark.length, trimmed.length - close.length, mark)
+          : null;
+      final wholeLine = run != null && run.open == 0 &&
+          run.close + run.strip == trimmed.length;
+      final formatted = !wholeLine
+          ? _wrapRun(trimmed, mark, close)
+          : trimmed.substring(run!.open + run.strip, run.close);
+      out.add('$lead$formatted$tail');
     }
     final next = out.join('\n');
     c.value = TextEditingValue(
@@ -7167,6 +7185,7 @@ class AppState extends ChangeNotifier
     '~~': MdInline.strike,
     '`': MdInline.code,
     '==': MdInline.highlight,
+    '!{': MdInline.raisedHighlight,
     '~': MdInline.subscript,
     '^': MdInline.superscript,
   };
@@ -7996,6 +8015,7 @@ class AppState extends ChangeNotifier
   }
 
   // Find (TEXT-7)
+  bool Function()? dismissNotebookSearch;
   bool findOpen = false;
   String findQuery = '';
   List<String> findMatches = [];
@@ -8044,7 +8064,7 @@ class AppState extends ChangeNotifier
         PageNavigationLayout.topTabs;
     sectionNavigationLayout = SectionNavigationLayout.values.asNameMap()[
             _repo.getSetting('sectionNavigationLayout')] ??
-        SectionNavigationLayout.menu;
+        SectionNavigationLayout.topTabs;
     localFolderManager = LocalFolderManager.values.asNameMap()[
             _repo.getSetting('localFolderManager')] ??
         LocalFolderManager.explorer;

@@ -10,11 +10,11 @@ const timelineConnectionsKey = 'eventConnections';
 
 class TimelineScaleStyle {
   const TimelineScaleStyle({this.enabled = false, this.fullHeight = false,
-    this.length = 25, this.thickness = 1, this.stroke = DiagramStroke.solid,
+    this.length = 25, this.lengthDown = 7, this.thickness = 1, this.stroke = DiagramStroke.solid,
     this.color});
 
   final bool enabled, fullHeight;
-  final double length, thickness;
+  final double length, lengthDown, thickness;
   final DiagramStroke stroke;
   final String? color;
 
@@ -27,7 +27,8 @@ class TimelineScaleStyle {
     return TimelineScaleStyle(
       enabled: value['enabled'] == true,
       fullHeight: value['fullHeight'] == true,
-      length: number('length', 25, 5, 120),
+      length: number('length', 25, 0, 120),
+      lengthDown: number('lengthDown', 7, 0, 120),
       thickness: number('thickness', 1, .5, 6),
       stroke: DiagramStroke.values.asNameMap()[value['stroke']] ?? DiagramStroke.solid,
       color: value['color'] is String ? value['color'] as String : null,
@@ -36,6 +37,7 @@ class TimelineScaleStyle {
 
   Map<String, Object?> toJson() => {
     'enabled': enabled, 'fullHeight': fullHeight, 'length': length,
+    'lengthDown': lengthDown,
     'thickness': thickness, 'stroke': stroke.name, if (color != null) 'color': color,
   };
 }

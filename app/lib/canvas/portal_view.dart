@@ -125,8 +125,9 @@ class PortalRef {
 /// [PageData] and shared by every portal onto the same page.
 class PortalSource {
   PortalSource._(this._raw, this.blocks);
+  PortalSource.forPrint(this.blocks) : _raw = null;
 
-  final PageData _raw;
+  final PageData? _raw;
 
   /// Deep-copied blocks with `portal:` ids. Safe to hand to any view.
   final List<Block> blocks;

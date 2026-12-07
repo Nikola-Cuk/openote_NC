@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 
+import '../export/print_preview.dart';
 import '../core/local_paths.dart';
 import '../l10n/l10n.dart';
 import '../canvas/portal_view.dart';
@@ -272,6 +273,7 @@ Future<void> showBlockMenu(BuildContext context, AppState app, Block b,
           '${Localizations.of<L>(context, L)?.insertIntoFrame ?? 'Insert into frame'}…',
           enabled: app.canInsertIntoFrame(b)),
       _item('copy', Icons.copy_outlined, 'Copy', shortcut: 'Ctrl+C'),
+      _item('print-selection', Icons.print_outlined, 'Print selection…'),
       if (paths.isNotEmpty)
         _item('open-local-path', Icons.folder_open_outlined,
             paths.length == 1 ? 'Open local path' : 'Open local path…'),
@@ -356,6 +358,10 @@ Future<void> showBlockMenu(BuildContext context, AppState app, Block b,
     ],
   );
   switch (action) {
+    case 'print-selection':
+      if (context.mounted) {
+        await showCanvasPrintPreview(context, app, selectedIds: app.selectedIds.toSet());
+      }
     case 'open-local-path':
       if (!context.mounted) return;
       final path = paths.length == 1 ? paths.single : await showOnoteDialog<String>(
@@ -526,6 +532,8 @@ Future<void> showCanvasMenu(BuildContext context, AppState app,
       // hidden: a menu whose rows move about is a menu you cannot learn.
       _item('paste', Icons.paste_outlined, 'Paste',
           enabled: app.canPasteBlocks, shortcut: 'Ctrl+V'),
+      if (app.selectedIds.isNotEmpty)
+        _item('print-selection', Icons.print_outlined, 'Print selection…'),
       const PopupMenuDivider(height: 9),
       const _InsertGrid(),
       const PopupMenuDivider(height: 9),
@@ -533,6 +541,12 @@ Future<void> showCanvasMenu(BuildContext context, AppState app,
     ],
   );
   if (action == null) return;
+  if (action == 'print-selection') {
+    if (context.mounted) {
+      await showCanvasPrintPreview(context, app, selectedIds: app.selectedIds.toSet());
+    }
+    return;
+  }
   if (action.startsWith('bg-')) {
     app.setBackground(action.substring(3));
     return;

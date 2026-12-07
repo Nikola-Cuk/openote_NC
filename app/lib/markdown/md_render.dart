@@ -801,6 +801,17 @@ TextStyle inlineRunStyle(MdMatch c, TextStyle acc,
       return _decorated(acc, TextDecoration.underline, resolved);
     case MdInline.strike:
       return _decorated(acc, TextDecoration.lineThrough, resolved);
+    case MdInline.raisedHighlight:
+      return acc.copyWith(
+        background: Paint()
+          ..color = const Color(0xFFC63C45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .9,
+        shadows: [
+          ...?acc.shadows,
+          const Shadow(color: Color(0x46000000), offset: Offset(0, 1), blurRadius: 2),
+        ],
+      );
     case MdInline.highlight:
       return acc.copyWith(backgroundColor: defaultHighlight(dark));
     case MdInline.highlightColour:
@@ -833,7 +844,8 @@ TextStyle inlineRunStyle(MdMatch c, TextStyle acc,
           // A highlight of either kind is the background here: code's own
           // grey would paint over what somebody chose to highlight.
           backgroundColor: within.contains(MdInline.highlight) ||
-                  within.contains(MdInline.highlightColour)
+                  within.contains(MdInline.highlightColour) ||
+                  within.contains(MdInline.raisedHighlight)
               ? null
               : (dark ? OnoteColors.night100 : OnoteColors.paper100));
       return within.contains(MdInline.colour)
@@ -991,6 +1003,7 @@ void _inlineInto(
       case MdInline.underline:
       case MdInline.strike:
       case MdInline.highlight:
+      case MdInline.raisedHighlight:
       case MdInline.subscript:
       case MdInline.superscript:
         final inner = inlineRunStyle(c, acc,

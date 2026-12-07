@@ -29,7 +29,7 @@ import 'protect_dialog.dart';
 import 'save_problem_dialog.dart';
 import 'shortcut_overlay.dart';
 import 'sidebar.dart';
-import '../export/print_page.dart';
+import '../export/print_preview.dart';
 import 'study_panel.dart';
 import 'sync_dialog.dart';
 import 'sync_dot.dart';
@@ -442,8 +442,13 @@ class _AppShellState extends State<AppShell> {
       // and the HOST decides where the caret lands. Without this gate one
       // Escape both closed the equation AND deselected the block.
       if (_mathFieldFocused()) return false;
+      if (app.dismissNotebookSearch?.call() == true) {
+        _canvasFocus.requestFocus();
+        return true;
+      }
       if (app.findOpen) {
         app.toggleFind();
+        _canvasFocus.requestFocus();
         return true;
       }
       if (app.editingBlockId != null || app.titleEditing) {
@@ -680,9 +685,9 @@ class _AppShellState extends State<AppShell> {
       }
       if (k == LogicalKeyboardKey.keyP) {
         // Muscle memory, and the reason P13 was worth doing at all: a student
-        // printing a revision sheet reaches for Ctrl+P, not a menu. Unawaited
-        // because the OS dialog owns the interaction from here.
-        unawaited(printCurrentPage(app));
+        // printing a revision sheet reaches for Ctrl+P. The preview opens
+        // with the same controls as the toolbar.
+        unawaited(showCanvasPrintPreview(context, app));
         return true;
       }
       if (k == LogicalKeyboardKey.keyZ && !shift) {

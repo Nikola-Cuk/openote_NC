@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../export/print_preview.dart';
 import '../ui/local_path_links.dart';
 import '../ui/font_picker.dart';
 import '../ui/selection_format_menu.dart';
@@ -1193,6 +1194,7 @@ class _InlineTableState extends State<InlineTable> {
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: field.contextMenuAnchors,
       buttonItems: [
+        if (app != null) ...printTextSelectionItems(this.context, app, field),
         ...selectionFormatMenu(this.context, field, app, _ctls[r][c],
           save: (value) => _write(_data.withCell(r, c, value), structural: true),
           align: (alignment) => _alignCell(r, c, alignment),

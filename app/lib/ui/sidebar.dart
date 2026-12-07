@@ -244,6 +244,7 @@ class Sidebar extends StatefulWidget {
 
 class _SidebarState extends State<Sidebar> {
   final _searchCtl = TextEditingController();
+  final _searchFocus = FocusNode();
   final _searchOverlay = OverlayPortalController();
   final _searchAnchor = LayerLink();
   final _tabKeys = <String, GlobalKey>{};
@@ -263,8 +264,25 @@ class _SidebarState extends State<Sidebar> {
   AppState get app => widget.app;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.top) app.dismissNotebookSearch = _dismissSearch;
+  }
+
+  bool _dismissSearch() {
+    if (_query.isEmpty && !_searchFocus.hasFocus) return false;
+    _clearSearch();
+    _searchFocus.unfocus();
+    return true;
+  }
+
+  @override
   void dispose() {
+    if (app.dismissNotebookSearch == _dismissSearch) {
+      app.dismissNotebookSearch = null;
+    }
     _searchCtl.dispose();
+    _searchFocus.dispose();
     _tabScroll.dispose();
     _sectionTabScroll.dispose();
     super.dispose();
@@ -352,9 +370,11 @@ class _SidebarState extends State<Sidebar> {
     final current = app.notebooks.where((n) => n.id == app.notebookId).firstOrNull;
     final section = app.activeSection;
     final sections = app.nodes.where((n) => n.kind == NodeKind.section).toList();
-    final sectionTabs = app.sectionNavigationLayout == SectionNavigationLayout.topTabs;
+    final sectionTabs =
+        app.sectionNavigationLayout == SectionNavigationLayout.topTabs &&
+        !app.navCollapsed;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final searchWidth = (MediaQuery.sizeOf(context).width * .34).clamp(150.0, 360.0);
+    final searchWidth = (MediaQuery.sizeOf(context).width * .25).clamp(140.0, 270.0);
     return Material(
       color: context.surfaces.chrome2,
       child: Column(
@@ -367,7 +387,9 @@ class _SidebarState extends State<Sidebar> {
                 Expanded(
                   child: Row(
                     children: [
-                      Flexible(
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth:
+                            (MediaQuery.sizeOf(context).width * .22).clamp(90.0, 230.0)),
                         child: Tooltip(
                           message: l.navNotebooksTip,
                           child: TextButton(
@@ -380,7 +402,9 @@ class _SidebarState extends State<Sidebar> {
                           ),
                         ),
                       ),
-                      if (!sectionTabs) ...[
+                      if (sectionTabs)
+                        Expanded(child: _sectionTabs(context, sections)),
+                      if (!sectionTabs && !app.navCollapsed) ...[
                         const Icon(Icons.chevron_right, size: 16),
                         Flexible(
                           child: PopupMenuButton<TreeNode>(
@@ -446,8 +470,12 @@ class _SidebarState extends State<Sidebar> {
               ],
             ),
           ),
-          if (!app.navCollapsed && sectionTabs)
-            _sectionTabs(context, sections),
+          if (section != null)
+            SizedBox(height: 3, child: ColoredBox(
+              color: section.color == null
+                  ? Theme.of(context).colorScheme.primary
+                  : _sectionColor(section.color, dark),
+            )),
           if (!app.navCollapsed &&
               app.pageNavigationLayout == PageNavigationLayout.topTabs &&
               section != null)
@@ -497,26 +525,24 @@ class _SidebarState extends State<Sidebar> {
     return SizedBox(
       key: const ValueKey('section-tabs'),
       height: 40,
-      child: Row(children: [
-        Expanded(child: Scrollbar(
-          thickness: 3,
+      child: Scrollbar(
+        thickness: 3,
+        controller: _sectionTabScroll,
+        child: SingleChildScrollView(
+          key: PageStorageKey('sections-${app.notebookId}'),
           controller: _sectionTabScroll,
-          child: SingleChildScrollView(
-            key: PageStorageKey('sections-${app.notebookId}'),
-            controller: _sectionTabScroll,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(children: [
-              for (final section in sections) _sectionTab(context, section),
-            ]),
-          ),
-        )),
-        IconButton(
-          tooltip: l.navNewSection,
-          icon: const Icon(Icons.add, size: 18),
-          onPressed: app.notebookId == null ? null : app.addSection,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(children: [
+            for (final section in sections) _sectionTab(context, section),
+            IconButton(
+              tooltip: l.navNewSection,
+              icon: const Icon(Icons.add, size: 18),
+              onPressed: app.notebookId == null ? null : app.addSection,
+            ),
+          ]),
         ),
-      ]),
+      ),
     );
   }
 
@@ -719,37 +745,49 @@ class _SidebarState extends State<Sidebar> {
           Expanded(
             child: SizedBox(
               height: 32,
-              child: TextField(
-                key: const ValueKey('notebook-search'),
-                controller: _searchCtl,
-                onChanged: _changeSearch,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  hintText: l.navSearchHint,
-                  hintStyle: const TextStyle(fontSize: 13),
-                  prefixIcon: const Icon(Icons.search, size: 16),
-                  prefixIconConstraints:
-                      const BoxConstraints(minWidth: 32, minHeight: 32),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : InkWell(
-                          mouseCursor: WidgetStateMouseCursor.clickable,
-                          onTap: _clearSearch,
-                          child: const Icon(Icons.close, size: 16),
-                        ),
-                  suffixIconConstraints:
-                      const BoxConstraints(minWidth: 30, minHeight: 30),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: scheme.outline),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: scheme.outline.withValues(alpha: .6)),
+              child: Focus(
+                onKeyEvent: (_, event) {
+                  if (event is! KeyDownEvent ||
+                      event.logicalKey != LogicalKeyboardKey.escape) {
+                    return KeyEventResult.ignored;
+                  }
+                  return _dismissSearch()
+                      ? KeyEventResult.handled
+                      : KeyEventResult.ignored;
+                },
+                child: TextField(
+                  key: const ValueKey('notebook-search'),
+                  focusNode: _searchFocus,
+                  controller: _searchCtl,
+                  onChanged: _changeSearch,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    hintText: l.navSearchHint,
+                    hintStyle: const TextStyle(fontSize: 13),
+                    prefixIcon: const Icon(Icons.search, size: 16),
+                    prefixIconConstraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : InkWell(
+                            mouseCursor: WidgetStateMouseCursor.clickable,
+                            onTap: _clearSearch,
+                            child: const Icon(Icons.close, size: 16),
+                          ),
+                    suffixIconConstraints:
+                        const BoxConstraints(minWidth: 30, minHeight: 30),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: scheme.outline),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: scheme.outline.withValues(alpha: .6)),
+                    ),
                   ),
                 ),
               ),

@@ -745,21 +745,21 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final color = onoteColorFromHex(style.color) ??
         Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .65);
     final top = style.fullHeight ? 8.0 : math.max(0.0, middle - style.length);
-    final bottom = style.fullHeight ? height : middle + 7;
+    final bottom = math.min(height, middle + style.lengthDown);
     final tickWidth = style.stroke == DiagramStroke.doubleLine
         ? style.thickness * 3 : style.thickness;
     return Positioned.fill(child: ListenableBuilder(listenable: _scroll,
       builder: (context, _) => Stack(children: [
         for (final period in _visiblePeriods(context, scale, periods, viewportWidth)) ...[
           Positioned(
-            left: period.x, top: top, width: tickWidth, height: bottom - top,
+            left: period.x, top: top, width: tickWidth, height: math.max(0.0, bottom - top),
             child: IgnorePointer(child: CustomPaint(
               key: ValueKey('timeline-period-line-${period.id}'),
               painter: TimelineTickPainter(style, color),
             )),
           ),
           if (scale != null && !style.fullHeight)
-            _periodText(context, period, top: bottom + 2),
+            _periodText(context, period, top: math.min(bottom + 2, height - 16)),
         ],
       ]),
     ));

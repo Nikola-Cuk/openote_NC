@@ -258,6 +258,9 @@ void main() {
         TreeNode(kind: NodeKind.section, title: 'Second section', position: 'b0'));
     app.reloadNodes();
     final tabs = find.byKey(const ValueKey('section-tabs'));
+    expect(tabs, findsOneWidget);
+    app.setSectionNavigationLayout(SectionNavigationLayout.menu);
+    await settle(tester);
     expect(tabs, findsNothing);
     expect(find.byKey(const ValueKey('section-picker')), findsOneWidget);
 

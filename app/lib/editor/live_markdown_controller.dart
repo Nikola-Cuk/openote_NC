@@ -12,6 +12,7 @@ import '../markdown/md_syntax.dart';
 import '../model/inline_atom.dart';
 import 'inline_atom_view.dart';
 import 'inline_math_editor.dart';
+import 'list_editing.dart' show lineEndOf, lineStartOf;
 import '../theme/onote_theme.dart';
 import '../study/flashcards.dart' show CardFaces, inlineCardAtLine;
 import '../theme/tokens.dart';
@@ -384,6 +385,15 @@ class LiveMarkdownController extends TextEditingController {
       b--;
     }
     return TextRange(start: a, end: b);
+  }
+
+  /// First character of prose after a heading, checklist, or list marker.
+  int proseStartAt(int offset) {
+    final start = lineStartOf(text, offset);
+    final line = text.substring(start, lineEndOf(text, offset));
+    if (mdDividerRe.hasMatch(line)) return start + line.length;
+    return start +
+        (_headingRe.firstMatch(line)?.end ?? _prefixRe.firstMatch(line)?.end ?? 0);
   }
 
   static void _lineRuns(String line, int lineStart, List<_MdRun> out) {
@@ -1516,6 +1526,10 @@ class LiveMarkdownController extends TextEditingController {
   TextStyle _hidden(TextStyle base) => base.copyWith(
         color: const Color(0x00000000),
         fontSize: 0.01,
+        shadows: const [],
+        background: base.background?.style == PaintingStyle.stroke
+            ? (Paint()..color = const Color(0x00000000))
+            : null,
         letterSpacing: 0,
         wordSpacing: 0,
       );
@@ -1947,6 +1961,7 @@ class LiveMarkdownController extends TextEditingController {
         case MdInline.subscript:
         case MdInline.superscript:
         case MdInline.highlight:
+        case MdInline.raisedHighlight:
         case MdInline.underline:
         case MdInline.typography:
         case MdInline.colour:

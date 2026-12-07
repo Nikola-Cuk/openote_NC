@@ -29,7 +29,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
-import 'package:flutter/material.dart' show Colors, SizedBox, TextStyle;
+import 'package:flutter/material.dart' show Colors, Rect, SizedBox, TextStyle;
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -160,6 +160,97 @@ Future<Uint8List> buildPagePdf(AppState app, String pageId,
   return doc.save();
 }
 
+/// Build the paper-sized document used by both the preview and the printer.
+Future<Uint8List> buildCanvasPrintPdf(
+  AppState app, {
+  required String pageId,
+  required String title,
+  required List<Block> blocks,
+  required bool includeTitle,
+  required bool fitOnePage,
+  required Map<String, Uint8List> pictures,
+  required Future<Uint8List?> Function(Rect tile) renderConnections,
+}) async {
+  final doc = pw.Document(title: title, creator: 'Openote');
+  final theme = await _theme();
+  final art = await _pageArtwork(app, blocks);
+  final padding = includeTitle ? 0.0 : 8.0;
+  final rects = [
+    if (includeTitle)
+      Rect.fromLTWH(0, 0, app.pageProps.pageWidth, AppState.contentTop),
+    for (final b in blocks) app.blockRect(b),
+  ];
+  final bounds = rects.isEmpty
+      ? const Rect.fromLTWH(0, 0, 1, 1)
+      : rects.reduce((a, b) => a.expandToInclude(b)).inflate(padding);
+  final paper = bounds.width > bounds.height
+      ? PdfPageFormat.a4.landscape : PdfPageFormat.a4;
+  const margin = 24.0;
+  final printableWidth = (paper.width - margin * 2) * _pxPerPoint;
+  final printableHeight = (paper.height - margin * 2) * _pxPerPoint;
+  final columns = fitOnePage ? 1 : math.max(1, (bounds.width / printableWidth).ceil());
+  final rows = fitOnePage ? 1 : math.max(1, (bounds.height / printableHeight).ceil());
+  final ordered = [...blocks]..sort((a, b) => a.z.compareTo(b.z));
+
+  for (var row = 0; row < rows; row++) {
+    for (var column = 0; column < columns; column++) {
+      final tile = fitOnePage ? bounds : Rect.fromLTWH(
+        bounds.left + column * printableWidth,
+        bounds.top + row * printableHeight,
+        printableWidth,
+        printableHeight,
+      );
+      final visible = ordered.where((b) => tile.overlaps(app.blockRect(b))).toList();
+      final showTitle = includeTitle && row == 0 && column == 0;
+      final connections = await renderConnections(tile);
+      if (visible.isEmpty && !showTitle && connections == null &&
+          (row != 0 || column != 0)) continue;
+      doc.addPage(pw.Page(
+        pageFormat: paper,
+        theme: theme,
+        margin: const pw.EdgeInsets.all(margin),
+        build: (_) {
+          final contents = pw.SizedBox(
+            width: math.max(1.0, tile.width / _pxPerPoint),
+            height: math.max(1.0, tile.height / _pxPerPoint),
+            child: pw.ClipRect(child: pw.Stack(children: [
+              if (showTitle) ..._titleBand(app, pageId, app.pageProps.pageWidth),
+              for (final b in visible.where((b) => b.type == BlockType.frame))
+                if (_blockWidget(app, b, tile.top, art,
+                    sheetLeft: tile.left, printLayout: true) case final frame?) frame,
+              if (connections != null)
+                pw.Positioned.fill(child: pw.Image(pw.MemoryImage(connections))),
+              for (final b in visible.where((b) => b.type != BlockType.frame))
+                if (_blockWidget(app, b, tile.top, art,
+                    sheetLeft: tile.left, printLayout: true,
+                    picture: pictures[b.id]) case final widget?) widget,
+            ])),
+          );
+          return pw.Align(
+            alignment: pw.Alignment.topLeft,
+            child: fitOnePage
+                ? pw.FittedBox(fit: pw.BoxFit.scaleDown, child: contents)
+                : contents,
+          );
+        },
+      ));
+    }
+  }
+  return doc.save();
+}
+
+Future<Map<String, Uint8List>> _pageArtwork(AppState app, List<Block> blocks) async {
+  final maths = await _renderMaths(blocks);
+  for (final b in blocks) {
+    final pdf = b.content['pdf'];
+    if (b.type != BlockType.image || pdf is! String) continue;
+    final png = await PdfPages.pageImage(
+        app, pdf, (b.content['page'] as num?)?.toInt() ?? 0);
+    if (png != null) maths[b.id] = png;
+  }
+  return maths;
+}
+
 /// Build one PDF from every page of a section, in navigator order.
 Future<Uint8List> buildDeckPdf(AppState app, String sectionId,
     {required String title}) async {
@@ -187,14 +278,7 @@ Future<void> _addPageSheets(
   // math block, keyed by block id. PDF slides join the same map for the same
   // reason — an on-demand slide (storage wave 1c) has no stored pixels until
   // something renders them, and the sheet builder cannot await.
-  final maths = await _renderMaths(blocks);
-  for (final b in blocks) {
-    final pdf = b.content['pdf'];
-    if (b.type != BlockType.image || pdf is! String) continue;
-    final png = await PdfPages.pageImage(
-        app, pdf, (b.content['page'] as num?)?.toInt() ?? 0);
-    if (png != null) maths[b.id] = png;
-  }
+  final maths = await _pageArtwork(app, blocks);
 
   // Content bounds in page px. The page's own width wins over the content's, so
   // a note narrower than its page still exports at the page size the user set.
@@ -369,13 +453,16 @@ bool _overlaps(AppState app, Block b, double top, double bottom) {
 /// Returns null for a block this exporter has nothing useful to say about, so
 /// an unknown future block type is skipped rather than drawn as a placeholder.
 pw.Widget? _blockWidget(AppState app, Block b, double sheetTop,
-    Map<String, Uint8List> maths) {
+    Map<String, Uint8List> maths, {double sheetLeft = 0,
+    bool printLayout = false, Uint8List? picture}) {
   final h = b.h ?? app.renderSizes[b.id]?.height ?? app.estimatedHeight(b);
-  final left = b.x / _pxPerPoint;
+  final left = (b.x - sheetLeft) / _pxPerPoint;
   final top = (b.y - sheetTop) / _pxPerPoint;
   final w = b.w / _pxPerPoint;
 
-  final child = switch (b.type) {
+  final child = picture != null
+      ? pw.Image(pw.MemoryImage(picture), height: h / _pxPerPoint)
+      : switch (b.type) {
     BlockType.ink => _inkWidget(b, h),
     BlockType.image => _imageWidget(app, b, h, prerendered: maths[b.id]),
     BlockType.math => _mathWidget(b, maths[b.id]),
@@ -385,6 +472,17 @@ pw.Widget? _blockWidget(AppState app, Block b, double sheetTop,
     BlockType.graph => _graphWidget(b, h),
     BlockType.substitute => _substituteWidget(b),
     BlockType.timeline => pw.Text(timelineSummary(b)),
+    BlockType.frame when printLayout => pw.Container(
+        height: h / _pxPerPoint,
+        padding: const pw.EdgeInsets.all(4),
+        decoration: pw.BoxDecoration(
+          border: pw.Border.all(color: PdfColors.grey400, width: .6),
+          borderRadius: pw.BorderRadius.circular(5),
+        ),
+        child: pw.Text(b.content['label'] as String? ?? 'Frame',
+            style: const pw.TextStyle(fontSize: 8))),
+    _ when printLayout => pw.Text(
+        (b.content['title'] ?? b.content['name'] ?? b.type.name).toString()),
     _ => null,
   };
   if (child == null) return null;
@@ -939,6 +1037,7 @@ String _stripOnce(String s) {
     RegExp(r'\+\+(.+?)\+\+'),
     RegExp(r'~~(.+?)~~'),
     RegExp(r'==(.+?)=='),
+    RegExp(r'!\{(.+?)\}!'),
     RegExp(r'`(.+?)`'),
     RegExp(r'\{\{[#=][0-9A-Fa-f]{6,8} (.+?)\}\}'),
     RegExp(r'\[\[([^\]|]+)(?:\|[^\]]+)?\]\]'),

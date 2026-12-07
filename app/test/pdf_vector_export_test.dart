@@ -151,6 +151,28 @@ void main() {
         reason: 'four sheets of content must produce four sheets');
   });
 
+  test('print fits a wide selection or tiles it horizontally at actual size', () async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    final t = await newApp();
+    final left = text('left', 100, 'First');
+    final right = text('right', 100, 'Second')..x = 1600;
+    Future<int> printPages(bool fit) async {
+      final pdf = await buildCanvasPrintPdf(
+        t.app,
+        pageId: t.pageId,
+        title: 'Selection',
+        blocks: [left, right],
+        includeTitle: false,
+        fitOnePage: fit,
+        pictures: const {},
+        renderConnections: (_) async => null,
+      );
+      return RegExp(r'/Type\s*/Page[^s]').allMatches(latin1.decode(pdf, allowInvalid: true)).length;
+    }
+    expect(await printPages(true), 1);
+    expect(await printPages(false), greaterThan(1));
+  });
+
   test('an empty page still exports one valid sheet', () async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
     final t = await newApp();

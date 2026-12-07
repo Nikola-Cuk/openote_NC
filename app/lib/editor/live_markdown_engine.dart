@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../ui/local_path_links.dart';
 import 'package:flutter/services.dart';
 
+import '../export/print_preview.dart';
 import '../markdown/md_render.dart';
 import '../markdown/md_syntax.dart';
 import '../core/focus_claim.dart';
@@ -1663,11 +1664,23 @@ class _LiveMarkdownSession extends OnoteEditSession {
         final link = _linkMenuItems(context, editable);
         final cards = _flashcardMenuItems(editable);
         final host = app.blockById(blockId);
+        final selection = controller.selection;
+        final selected = selection.isValid && !selection.isCollapsed
+            ? selection.textInside(controller.text) : '';
         // The block menu's clothes, so the two menus a right-click can
         // produce are one object with two contents — see
         // [onoteTextContextMenu].
         return onoteTextContextMenu(
             context, editable, [
+              if (selected.trim().isNotEmpty && host?.textLocked == false)
+                ContextMenuButtonItem(label: 'Highlight', onPressed: () {
+                  editable.hideToolbar();
+                  app.wrapSelection('!{', '}!');
+                  claimKeyboard(_focus);
+                }),
+              ...printTextSelectionItems(
+                _lastContext ?? context, app, editable, source: host,
+              ),
               ...selectionFormatMenu(_lastContext ?? context, editable, app, controller,
                 save: onChanged,
                 bold: () => app.wrapSelection('**'),

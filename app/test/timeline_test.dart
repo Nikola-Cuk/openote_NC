@@ -17,6 +17,16 @@ void main() {
   var haveSqlite = false;
   setUpAll(() => haveSqlite = initSqliteForTests());
 
+  test('timeline tick lengths round-trip independently with legacy defaults', () {
+    final legacy = TimelineScaleStyle.fromJson({'length': 42});
+    expect(legacy.length, 42);
+    expect(legacy.lengthDown, 7);
+    const style = TimelineScaleStyle(length: 12, lengthDown: 38);
+    final stored = TimelineScaleStyle.fromJson(style.toJson());
+    expect(stored.length, 12);
+    expect(stored.lengthDown, 38);
+  });
+
   test('timeline events are ordered and each canvas link persists', () async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
     final dir = Directory.systemTemp.createTempSync('onote_timeline_');

@@ -69,6 +69,14 @@ void main() {
       expect(l.style.fontWeight, FontWeight.w600);
     });
 
+    test('a raised highlight keeps bold text and adds an outline', () {
+      final run = _read('!{**word**}!');
+      expect(run.text, 'word');
+      expect(run.style.fontWeight, FontWeight.w600);
+      expect(run.style.background?.style, PaintingStyle.stroke);
+      expect(run.style.shadows, isNotEmpty);
+    });
+
     test('a highlighted bold word keeps its highlight', () {
       final l = _read('==**word**==');
       expect(l.style.fontWeight, FontWeight.w600);

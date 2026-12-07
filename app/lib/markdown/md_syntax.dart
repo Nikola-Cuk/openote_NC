@@ -51,6 +51,7 @@ enum MdInline {
   code,
   strike,
   highlight,
+  raisedHighlight,
 
   /// A highlight in a chosen colour: `{{=RRGGBB text}}`.
   ///
@@ -304,6 +305,7 @@ const _order = <MapEntry<MdInline, int>>[
   MapEntry(MdInline.underline, 2), // ++u++ before __u__ can claim it
   MapEntry(MdInline.strike, 2),
   MapEntry(MdInline.highlight, 2),
+  MapEntry(MdInline.raisedHighlight, 2),
   // AFTER strike: `~~` must beat `~`, exactly as `**` beats `*` above.
   MapEntry(MdInline.subscript, 2),
   MapEntry(MdInline.superscript, 2),
@@ -342,6 +344,7 @@ String _patternFor(MdInline k) => switch (k) {
       MdInline.underline => _under,
       MdInline.strike => _strike,
       MdInline.highlight => _high,
+      MdInline.raisedHighlight => r'(!\{([^\n]+?)\}!)',
       MdInline.subscript => _sub,
       MdInline.superscript => _sup,
       MdInline.code => _code,
@@ -356,7 +359,7 @@ String _patternFor(MdInline k) => switch (k) {
 int _openLen(MdInline k) => switch (k) {
       MdInline.boldItalic => 3,
       MdInline.bold || MdInline.strike || MdInline.highlight => 2,
-      MdInline.underline => 2,
+      MdInline.underline || MdInline.raisedHighlight => 2,
       MdInline.italic || MdInline.code || MdInline.math => 1,
       MdInline.mathEmpty => 1,
       // The opening '$$' / '$ ' and their mirrored closers.
@@ -485,6 +488,7 @@ bool inlineKindNests(MdInline k) => switch (k) {
       MdInline.underline ||
       MdInline.strike ||
       MdInline.highlight ||
+      MdInline.raisedHighlight ||
       MdInline.highlightColour ||
       MdInline.colour ||
       MdInline.typography ||

@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openote/l10n/l10n.dart';
@@ -124,17 +125,23 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final book = find.byKey(const ValueKey('notebook-picker'));
-    final section = find.byKey(const ValueKey('section-picker'));
+    final section = find.byKey(const ValueKey('section-tabs'));
     final search = find.byKey(const ValueKey('notebook-search'));
     final results = find.byKey(const ValueKey('notebook-search-results'));
     expect(tester.getTopLeft(book).dy,
         lessThan(tester.getTopLeft(find.text('Match first')).dy));
-    await tester.tap(section);
-    await tester.pumpAndSettle();
-    expect(find.text('Alternate section'), findsOneWidget);
-    await tester.tapAt(const Offset(5, 300));
-    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(section).dx,
+        greaterThanOrEqualTo(tester.getTopRight(book).dx));
+    expect(find.descendant(of: section, matching: find.text('Alternate section')),
+        findsOneWidget);
     expect(app.activeSectionId, isNot(alternateSection));
+
+    await tester.enterText(search, 'Match');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    expect(results, findsNothing);
 
     await tester.enterText(search, 'Match');
     await tester.pumpAndSettle();

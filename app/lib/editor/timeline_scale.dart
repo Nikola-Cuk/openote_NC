@@ -129,6 +129,7 @@ Future<TimelineScaleStyle?> editTimelineScale(
     context: context,
     builder: (context) {
       var fullHeight = original.fullHeight, length = original.length;
+      var lengthDown = original.lengthDown;
       var thickness = original.thickness, stroke = original.stroke;
       var color = original.color;
       return StatefulBuilder(builder: (context, update) => AlertDialog(
@@ -141,10 +142,15 @@ Future<TimelineScaleStyle?> editTimelineScale(
             value: fullHeight,
             onChanged: (value) => update(() => fullHeight = value),
           ),
-          ListTile(contentPadding: EdgeInsets.zero, title: const Text('Tick length'),
+          ListTile(contentPadding: EdgeInsets.zero, title: const Text('Tick length up'),
               trailing: Text('${length.round()} px')),
-          Slider(value: length, min: 5, max: 120,
+          Slider(value: length, min: 0, max: 120,
             onChanged: fullHeight ? null : (value) => update(() => length = value.roundToDouble())),
+          ListTile(contentPadding: EdgeInsets.zero,
+            title: const Text('Tick length down'),
+            trailing: Text('${lengthDown.round()} px')),
+          Slider(value: lengthDown, min: 0, max: 120,
+            onChanged: (value) => update(() => lengthDown = value.roundToDouble())),
           ListTile(contentPadding: EdgeInsets.zero, title: const Text('Line thickness'),
               trailing: Text('${thickness.toStringAsFixed(1)} px')),
           Slider(value: thickness, min: .5, max: 6, divisions: 11,
@@ -175,7 +181,7 @@ Future<TimelineScaleStyle?> editTimelineScale(
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, TimelineScaleStyle(
             enabled: original.enabled, fullHeight: fullHeight, length: length,
-            thickness: thickness, stroke: stroke, color: color,
+            lengthDown: lengthDown, thickness: thickness, stroke: stroke, color: color,
           )), child: const Text('Save')),
         ],
       ));

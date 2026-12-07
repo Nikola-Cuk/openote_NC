@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../export/print_preview.dart';
 import '../core/local_paths.dart';
 import '../core/platform_open.dart';
 import '../state/app_state.dart';
@@ -133,6 +134,7 @@ Widget localPathTextMenu(BuildContext context, AppState app, EditableTextState e
       anchors: editable.contextMenuAnchors,
       buttonItems: [
         ...localPathMenuItems(context, app, editable),
+        ...printTextSelectionItems(context, app, editable),
         ...editable.contextMenuButtonItems,
       ],
     );
