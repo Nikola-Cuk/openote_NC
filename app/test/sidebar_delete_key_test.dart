@@ -517,7 +517,10 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('open-notebook-organizer')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Term 2'));
+      await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('notebook-organizer')),
+        matching: find.text('Term 2'),
+      ));
       await tester.pumpAndSettle();
       expect(app.pageId, chapter3.id, reason: 'Term 2 has no page to jump to');
 

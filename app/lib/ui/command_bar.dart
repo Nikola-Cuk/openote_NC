@@ -200,6 +200,7 @@ class _CommandBarState extends State<CommandBar> with MemoBuild<CommandBar> {
         app,
         _tab,
         app.tool,
+        app.pageId != null,
         // The version, not the object: a new `UpdateInfo` for the same release
         // must not count as a change.
         app.updateAvailable?.version,
