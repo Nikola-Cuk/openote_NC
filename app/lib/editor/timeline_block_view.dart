@@ -570,6 +570,8 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     final sizes = events.map((event) => _eventSize(event) * _zoom).toList();
     final maxCardHeight = sizes.map((size) => size.height).reduce(math.max);
     const labelBand = 24.0;
+    const labelGap = 4.0;
+    final footerTop = constraints.maxHeight - labelBand;
     final baseMiddle =
         math.max((constraints.maxHeight - labelBand) / 2, maxCardHeight + 32);
     final positions = [
@@ -697,13 +699,19 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
                 ),
               ),
             ),
-            if (scale == null || style.fullHeight)
-              Positioned.fill(child: ListenableBuilder(listenable: _scroll,
-                builder: (context, _) => Stack(children: [
-                  for (final period in _visiblePeriods(context, scale, periods, constraints.maxWidth))
-                    _periodText(context, period, bottom: 8),
-                ]),
-              )),
+            Positioned.fill(child: ListenableBuilder(listenable: _scroll,
+              builder: (context, _) => Stack(children: [
+                for (final period in _visiblePeriods(context, scale, periods, constraints.maxWidth)) ...[
+                  if (style.extendToBottom)
+                    Positioned(
+                      left: period.x, top: footerTop, height: labelGap,
+                      width: _tickWidth(style),
+                      child: _tick(context, style, 'timeline-period-footer-${period.id}'),
+                    ),
+                  _periodText(context, period, top: footerTop + labelGap),
+                ],
+              ]),
+            )),
           ]),
         ),
       ),
@@ -730,8 +738,8 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
 
   Widget _periodText(BuildContext context,
       ({String id, double x, double width, String label}) period,
-      {double? top, double? bottom}) => Positioned(
-    left: period.x + 3, top: top, bottom: bottom, width: period.width,
+      {required double top}) => Positioned(
+    left: period.x + 3, top: top, width: period.width,
     child: Tooltip(message: period.label, child: Text(
       period.label, key: ValueKey('timeline-period-label-${period.id}'),
       maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -739,28 +747,28 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
     )),
   );
 
+  double _tickWidth(TimelineScaleStyle style) => style.stroke == DiagramStroke.doubleLine
+      ? style.thickness * 3 : style.thickness;
+
+  Widget _tick(BuildContext context, TimelineScaleStyle style, String id) =>
+      IgnorePointer(child: CustomPaint(
+        key: ValueKey(id),
+        painter: TimelineTickPainter(style, onoteColorFromHex(style.color) ??
+            Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .65)),
+      ));
+
   Widget _tickLayer(BuildContext context, TimelineScaleLayout? scale,
       List<({String id, double x, double width, String label})> periods,
       TimelineScaleStyle style, double middle, double height, double viewportWidth) {
-    final color = onoteColorFromHex(style.color) ??
-        Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .65);
     final top = style.fullHeight ? 8.0 : math.max(0.0, middle - style.length);
-    final bottom = math.min(height, middle + style.lengthDown);
-    final tickWidth = style.stroke == DiagramStroke.doubleLine
-        ? style.thickness * 3 : style.thickness;
+    final bottom = style.extendToBottom ? height : math.min(height, middle + style.lengthDown);
     return Positioned.fill(child: ListenableBuilder(listenable: _scroll,
       builder: (context, _) => Stack(children: [
-        for (final period in _visiblePeriods(context, scale, periods, viewportWidth)) ...[
+        for (final period in _visiblePeriods(context, scale, periods, viewportWidth))
           Positioned(
-            left: period.x, top: top, width: tickWidth, height: math.max(0.0, bottom - top),
-            child: IgnorePointer(child: CustomPaint(
-              key: ValueKey('timeline-period-line-${period.id}'),
-              painter: TimelineTickPainter(style, color),
-            )),
+            left: period.x, top: top, width: _tickWidth(style), height: math.max(0.0, bottom - top),
+            child: _tick(context, style, 'timeline-period-line-${period.id}'),
           ),
-          if (scale != null && !style.fullHeight)
-            _periodText(context, period, top: math.min(bottom + 2, height - 16)),
-        ],
       ]),
     ));
   }

@@ -367,18 +367,26 @@ void main() {
       child: TimelineBlockView(block: block, app: app),
     ))));
     expect(find.text('02.12.2026'), findsNothing);
+    final originalLabelY = t.getTopLeft(find.text('01.12.2026').last).dy;
     await t.tap(find.byTooltip('View timescale'));
     await t.pumpAndSettle();
     expect(find.text('02.12.2026'), findsOneWidget);
+    final emptyDate = find.text('02.12.2026');
+    expect(t.getTopLeft(emptyDate).dy, originalLabelY);
     final day = TimelineScaleUnit.day.periodIndex(DateTime(2026, 12, 2));
     final tick = find.byKey(ValueKey('timeline-period-line-scale-$day'));
     expect(t.getSize(tick).height, 32);
     await t.tap(find.byTooltip('Timescale settings'));
     await t.pumpAndSettle();
     await t.tap(find.text('Extend lines to the top'));
+    await t.tap(find.text('Extend lines to the bottom'));
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     expect(t.getSize(tick).height, greaterThan(100));
+    final footerTick = find.byKey(ValueKey('timeline-period-footer-scale-$day'));
+    expect(t.getRect(footerTick).bottom, t.getRect(emptyDate).top);
+    expect(t.getTopLeft(emptyDate).dy, originalLabelY);
+    expect(TimelineScaleStyle.fromJson(block.content[timelineScaleKey]).extendToBottom, isTrue);
 
     final card = find.byKey(ValueKey('timeline-event-${start.id}'));
     await t.tapAt(t.getCenter(card), buttons: kSecondaryButton);
