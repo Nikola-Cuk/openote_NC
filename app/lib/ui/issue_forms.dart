@@ -158,7 +158,11 @@ class _IssueFormState extends State<_IssueForm> {
           ]),
           _issueChoice('Izvor', _source, issueSources, (item) => item,
             (item) => setState(() => _source = item)),
-          if (widget.issue == null) field('Opis originalne prijave', lines: 3),
+          if (widget.issue == null) ...[
+            field('Opis originalne prijave', lines: 3),
+            const Padding(padding: EdgeInsets.only(bottom: 10),
+              child: Text('Posle kreiranja, nalepi tabele, slike i ostale priloge u otvoreni editor.')),
+          ],
           _issueChoice('Status', _status, IssueStatus.values, (item) => item.label,
             (item) => setState(() => _status = item)),
           _issueChoice('Prioritet', _priority, IssuePriority.values, (item) => item.label,

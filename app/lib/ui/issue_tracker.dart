@@ -211,6 +211,8 @@ class _IssueTrackerState extends State<_IssueTracker> {
             const Icon(Icons.bug_report_outlined),
             const SizedBox(width: 8),
             Expanded(child: Text(issueSectionTitle, style: Theme.of(context).textTheme.titleLarge)),
+            IconButton(onPressed: _busy ? null : _refresh, tooltip: 'Osveži prijave',
+              icon: const Icon(Icons.refresh)),
             IconButton(onPressed: () => Navigator.pop(context), tooltip: 'Zatvori', icon: const Icon(Icons.close)),
           ]),
           const SizedBox(height: 14),

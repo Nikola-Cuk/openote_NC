@@ -441,6 +441,12 @@ class _CommandBarState extends State<CommandBar> with MemoBuild<CommandBar> {
                         icon: Icons.bug_report_outlined,
                         label: issueSectionTitle,
                         onPressed: app.notebookId == null ? null : () => showIssueTracker(context, app),
+                        inline: IconButton(
+                          icon: const Icon(Icons.bug_report_outlined, size: 18),
+                          tooltip: issueSectionTitle,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: app.notebookId == null ? null : () => showIssueTracker(context, app),
+                        ),
                       ),
                       // **One button for the three views of this page.**
                       // The owner: *"I think we can probably combine page
