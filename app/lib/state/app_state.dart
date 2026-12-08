@@ -507,6 +507,71 @@ class AppState extends ChangeNotifier
     return (issues: issues, entries: entries);
   }
 
+  String? _issueTimelineIn(String nb, String sectionId) {
+    final stored = _repo.trackerPageProperties(nb);
+    return pagesOf(sectionId).where((page) =>
+        stored[page.id]?[issueTimelineKey] == true).firstOrNull?.id;
+  }
+
+  (TreeNode, List<Block>, PageProps) _newIssueTimeline(String sectionId) => (
+    TreeNode(kind: NodeKind.page, title: 'Timeline', parentId: sectionId,
+        position: 'A0'),
+    [Block(type: BlockType.timeline, x: pageLeftMargin, y: contentTop,
+      w: 920, h: 460, content: {issueTimelineKey: true})],
+    PageProps(unknownFields: {issueTimelineKey: true}),
+  );
+
+  /// Give notebooks created before the tracker timeline its overview page.
+  Future<String?> ensureIssueTimeline({String? sectionId}) async {
+    final nb = notebookId;
+    if (nb == null) return null;
+    final section = sectionId != null ? node(sectionId) :
+        nodes.where((n) => n.kind == NodeKind.section &&
+            n.title == issueSectionTitle).firstOrNull;
+    if (section == null || isLocked(section.id)) return null;
+    final existing = _issueTimelineIn(nb, section.id);
+    if (existing != null || !canWriteIssues(section.id)) return existing;
+
+    final recorder = await warmRecorder(nb);
+    if (notebookId != nb || !canWriteIssues(section.id)) return null;
+    final created = _issueTimelineIn(nb, section.id);
+    if (created != null) return created;
+
+    final (page, blocks, props) = _newIssueTimeline(section.id);
+    final saved = _repo.runInTransaction(nb, () {
+      final saved = _repo.upsertNode(nb, page);
+      _repo.writePage(nb, page.id, blocks, props);
+      return saved;
+    });
+    try {
+      recorder?.node(saved);
+      recorder?.page(page.id, blocks, props);
+    } catch (error) {
+      _noteLogProblem('recording issue timeline ${page.id} failed', error);
+    }
+    reloadNodes();
+    notifyListeners();
+    return page.id;
+  }
+
+  bool isIssueTimeline(Block block) =>
+      block.type == BlockType.timeline && block.content[issueTimelineKey] == true &&
+      pageProps.unknownFields[issueTimelineKey] == true;
+
+  List<TimelineEvent> timelineEvents(Block block) {
+    if (!isIssueTimeline(block)) return TimelineEvent.of(block);
+    final section = node(pageId)?.parentId;
+    if (section == null) return [];
+    return [
+      for (final issue in issueTrackerData().issues.reversed)
+        if (node(issue.id)?.parentId == section)
+          TimelineEvent(id: issue.id, title: issue.title, day: issue.details.reportedAt,
+            canvasPageId: issue.id, details: TimelineEventDetails(
+              category: issue.details.status.label, accent: issue.details.status.color,
+              note: issue.details.status.label, showNote: true)),
+    ];
+  }
+
   bool canWriteIssues([String? page]) {
     final nb = notebookId;
     return nb != null && !notebookIsReadOnly(nb) &&
@@ -553,7 +618,9 @@ class AppState extends ChangeNotifier
         Block(type: BlockType.text, x: pageLeftMargin, y: contentTop, w: 640,
           content: {'text': description.trim(), 'autoWidth': false}),
     ];
-    final ordered = pagesOf(section.id).toList();
+    final ordered = pagesOf(section.id);
+    final dashboard = _issueTimelineIn(nb, section.id) == null
+        ? _newIssueTimeline(section.id) : null;
     var insertAt = ordered.length;
     if (parent != null) {
       final index = ordered.indexWhere((item) => item.id == parent.id);
@@ -569,6 +636,10 @@ class AppState extends ChangeNotifier
     final stored = _repo.runInTransaction(nb, () {
       final saved = <TreeNode>[];
       if (existingSection == null) saved.add(_repo.upsertNode(nb, section));
+      if (dashboard case (final overview, final blocks, final props)) {
+        saved.add(_repo.upsertNode(nb, overview));
+        _repo.writePage(nb, overview.id, blocks, props);
+      }
       for (var i = 0; i < ordered.length; i++) {
         final item = ordered[i];
         saved.add(_repo.upsertNode(nb, TreeNode(
@@ -582,6 +653,9 @@ class AppState extends ChangeNotifier
     });
     try {
       for (final item in stored) { recorder?.node(item); }
+      if (dashboard case (final overview, final blocks, final props)) {
+        recorder?.page(overview.id, blocks, props);
+      }
       recorder?.page(page.id, content, props);
     } catch (error) {
       _noteLogProblem('recording tracker page ${page.id} failed', error);
@@ -4916,6 +4990,11 @@ class AppState extends ChangeNotifier
   Future<void> activateSection(String id) async {
     navHome = false;
     activeSectionId = id;
+    if (node(id)?.title == issueSectionTitle && !isLocked(id)) {
+      final nb = notebookId;
+      await ensureIssueTimeline(sectionId: id);
+      if (notebookId != nb || activeSectionId != id) return;
+    }
     final cur = node(pageId);
     if (cur == null || cur.parentId != id) {
       final remembered = node(_sectionLastPage['$notebookId:$id']);
@@ -5914,7 +5993,9 @@ class AppState extends ChangeNotifier
   /// Subpages move WITH their parent: a page carries the deeper-level pages
   /// that follow it, or sorting would silently reparent every subpage in the
   /// section to whatever landed above it.
-  void sortSection(String sectionId, {required bool byTitle}) {
+  void sortSection(String sectionId, {bool byTitle = true, PageSortOrder? order}) {
+    final nb = notebookId;
+    if (nb == null || notebookIsReadOnly(nb) || isLocked(sectionId)) return;
     final pages = pagesOf(sectionId);
     if (pages.length < 2) return;
     // Group each top-level page with its contiguous deeper-level run.
@@ -5926,9 +6007,36 @@ class AppState extends ChangeNotifier
         groups.last.add(p);
       }
     }
-    groups.sort((a, b) => byTitle
-        ? a.first.title.toLowerCase().compareTo(b.first.title.toLowerCase())
-        : b.first.updatedAt.compareTo(a.first.updatedAt));
+    final overview = _issueTimelineIn(nb, sectionId);
+    final issueStatus = order == PageSortOrder.activeFirst || order == PageSortOrder.closedFirst
+        ? {for (final issue in issueTrackerData().issues) issue.id: issue.details.status}
+        : const <String, IssueStatus>{};
+    final originalOrder = {for (var i = 0; i < groups.length; i++) groups[i].first.id: i};
+    int rank(TreeNode node, {required bool closedFirst}) {
+      final status = issueStatus[node.id];
+      if (status == null) return 2;
+      return (status == IssueStatus.done) == closedFirst ? 0 : 1;
+    }
+
+    int byName(TreeNode a, TreeNode b) =>
+        a.title.toLowerCase().compareTo(b.title.toLowerCase());
+
+    groups.sort((left, right) {
+      final a = left.first, b = right.first;
+      if (a.id == overview) return b.id == overview ? 0 : -1;
+      if (b.id == overview) return 1;
+      final comparison = switch (order) {
+        PageSortOrder.newestCreated => b.createdAt.compareTo(a.createdAt),
+        PageSortOrder.oldestCreated => a.createdAt.compareTo(b.createdAt),
+        PageSortOrder.aToZ => byName(a, b),
+        PageSortOrder.zToA => byName(b, a),
+        PageSortOrder.activeFirst => rank(a, closedFirst: false).compareTo(rank(b, closedFirst: false)),
+        PageSortOrder.closedFirst => rank(a, closedFirst: true).compareTo(rank(b, closedFirst: true)),
+        null => byTitle ? byName(a, b) : b.updatedAt.compareTo(a.updatedAt),
+      };
+      return comparison == 0
+          ? originalOrder[a.id]!.compareTo(originalOrder[b.id]!) : comparison;
+    });
     var seq = nowMs();
     for (final g in groups) {
       for (final n in g) {
@@ -9852,7 +9960,9 @@ class AppState extends ChangeNotifier
         src.id == pageId ? pageProps : (await engine.loadPage(nb, src.id)).props;
     // A copy: `PageProps` is mutable, and the new page must not share the
     // object the page it was modelled on is still using.
-    return PageProps.fromJson(from.toJson())..diagramConnections = [];
+    return PageProps.fromJson(from.toJson())
+      ..diagramConnections = []
+      ..unknownFields.remove(issueTimelineKey);
   }
 
   /// Give the page just created in [sectionId] the shape of its neighbour.
@@ -9882,7 +9992,7 @@ class AppState extends ChangeNotifier
 
   bool canEditTimeline(Block block) {
     final nb = notebookId, page = pageId;
-    return block.type == BlockType.timeline &&
+    return block.type == BlockType.timeline && !isIssueTimeline(block) &&
         identical(blockById(block.id), block) &&
         nb != null && page != null && !isLocked(page) && !notebookIsReadOnly(nb);
   }
@@ -9968,7 +10078,7 @@ class AppState extends ChangeNotifier
 
   Future<void> openTimelineCanvas(Block block, TimelineEvent event) async {
     if (!identical(blockById(block.id), block) || pageId == null) return;
-    final events = TimelineEvent.of(block);
+    final events = timelineEvents(block);
     final current = events.where((entry) => entry.id == event.id).firstOrNull;
     if (current == null) return;
     final linked = node(current.canvasPageId);

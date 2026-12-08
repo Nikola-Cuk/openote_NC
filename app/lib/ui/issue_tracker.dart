@@ -3,14 +3,21 @@ import 'package:flutter/material.dart';
 import '../core/platform_open.dart';
 import '../model/issues.dart';
 import '../state/app_state.dart';
+import 'color_picker.dart';
 import 'issue_forms.dart';
 
-Future<void> showIssueTracker(BuildContext context, AppState app) =>
-    showDialog<void>(context: context, builder: (_) => _IssueTracker(app: app));
+Future<void> showIssueTracker(BuildContext context, AppState app) async {
+  final notebook = app.notebookId;
+  final timeline = await app.ensureIssueTimeline();
+  if (!context.mounted || app.notebookId != notebook) return;
+  await showDialog<void>(context: context,
+      builder: (_) => _IssueTracker(app: app, timeline: timeline));
+}
 
 class _IssueTracker extends StatefulWidget {
-  const _IssueTracker({required this.app});
+  const _IssueTracker({required this.app, required this.timeline});
   final AppState app;
+  final String? timeline;
   @override
   State<_IssueTracker> createState() => _IssueTrackerState();
 }
@@ -93,13 +100,13 @@ class _IssueTrackerState extends State<_IssueTracker> {
       final status = _filters['status'] == 'open'
           ? issue.status != IssueStatus.done : match('status', issue.status.name);
       return status && match('environment', issue.environment) && match('priority', issue.priority.name)
-          && match('reporter', issue.reporter) && match('assignee', issue.assignee)
+          && match('reporter', issue.reporter)
           && match('system', issue.system) && match('wait', issue.wait.name) && match('source', issue.source)
           && (from == null || !issue.reportedAt.isBefore(from))
           && (to == null || issue.reportedAt.isBefore(DateTime(to.year, to.month, to.day + 1)))
           && (query.isEmpty || bodyHits.contains(item.id) || matchingEntries.contains(item.id) ||
-              [item.title, issueNumber(item.id), issue.dgpNumber, issue.system, issue.reporter,
-                issue.assignee, issue.resolution, issue.impact, issue.environment]
+              [item.title, issue.dgpNumber, issue.system, issue.reporter,
+                issue.resolution, issue.impact, issue.environment, issue.emailLink]
                   .any((word) => word.toLowerCase().contains(query)));
     });
   }
@@ -107,12 +114,11 @@ class _IssueTrackerState extends State<_IssueTracker> {
   Map<String, Map<String, String>> get _views => {
     'Otvoreno u produkciji': {'status': 'open', 'environment': 'Produkcija'},
     'Čeka testiranje': {'status': IssueStatus.testing.name},
-    if (app.authorFullName.isNotEmpty)
-      'Moji otvoreni': {'status': 'open', 'assignee': app.authorFullName},
     for (final entry in app.issueTrackerViews.entries)
       if (entry.value is Map)
         entry.key: {for (final value in (entry.value as Map).entries)
-          if (value.key is String && value.value is String) value.key as String: value.value as String},
+          if (value.key is String && value.key != 'assignee' && value.value is String)
+            value.key as String: value.value as String},
   };
 
   Future<void> _saveView() async {
@@ -168,7 +174,6 @@ class _IssueTrackerState extends State<_IssueTracker> {
               ...values('environment', (d) => d.environment),
             }),
             filter('priority', 'Prioritet', {for (final x in IssuePriority.values) x.name: x.label}),
-            filter('assignee', 'Zadužena osoba', values('assignee', (d) => d.assignee)),
             filter('reporter', 'Prijavio', values('reporter', (d) => d.reporter)),
             filter('system', 'Sistem', values('system', (d) => d.system)),
             filter('source', 'Izvor', values('source', (d) => d.source)),
@@ -203,8 +208,8 @@ class _IssueTrackerState extends State<_IssueTracker> {
     final matching = _matches().toList();
     final selected = matching.where((issue) => issue.id == _selected).firstOrNull;
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      child: SizedBox(width: 1120, height: 740, child: Padding(
+      insetPadding: const EdgeInsets.all(16),
+      child: SizedBox(width: 1280, height: 860, child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
@@ -234,6 +239,9 @@ class _IssueTrackerState extends State<_IssueTracker> {
                 _filters = view;
               })),
             IconButton(onPressed: _saveView, tooltip: 'Sačuvaj prikaz', icon: const Icon(Icons.bookmark_border)),
+            if (widget.timeline case final timeline?)
+              OutlinedButton.icon(onPressed: () => _openCanvas(timeline),
+                icon: const Icon(Icons.timeline), label: const Text('Timeline')),
             FilledButton.icon(onPressed: !_busy && app.canWriteIssues() ? () => _edit() : null,
               icon: const Icon(Icons.add), label: const Text('Nova prijava')),
           ]),
@@ -244,12 +252,28 @@ class _IssueTrackerState extends State<_IssueTracker> {
                 ? const Center(child: Text('Nema prijava za izabrane filtere.'))
                 : ListView.builder(itemCount: matching.length, itemBuilder: (context, index) {
                     final item = matching[index];
-                    return ListTile(
-                      selected: selected?.id == item.id, isThreeLine: true,
-                      title: Text(item.title),
-                      subtitle: Text('${issueNumber(item.id)} · ${item.details.environment}\n'
-                          '${item.details.status.label} · ${issueDateTime(item.details.reportedAt)}'),
-                      onTap: () => setState(() => _selected = item.id),
+                    final info = item.details;
+                    final colors = Theme.of(context).colorScheme;
+                    final active = selected?.id == item.id;
+                    final accent = onoteColorFromHex(info.status.color) ?? colors.primary;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Material(
+                        color: active ? colors.secondaryContainer : colors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(8),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          selected: active, isThreeLine: true,
+                          leading: Icon(Icons.circle, size: 12, color: accent),
+                          title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _statusLabel(info.status),
+                              Text('${info.environment} · ${issueDateTime(info.reportedAt)}'),
+                            ]),
+                          onTap: () => setState(() => _selected = item.id),
+                        ),
+                      ),
                     );
                   });
             if (constraints.maxWidth < 660) {
@@ -273,6 +297,21 @@ class _IssueTrackerState extends State<_IssueTracker> {
     );
   }
 
+  Widget _statusLabel(IssueStatus status) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = onoteColorFromHex(status.color) ?? colors.primary;
+    final background = Color.alphaBlend(accent.withValues(alpha: .17), colors.surface);
+    return DecoratedBox(
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(6)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        child: Text(status.label, style: theme.textTheme.labelMedium?.copyWith(
+            color: colors.onSurface, fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+
   Widget _details(TrackerIssue item) {
     final info = item.details;
     final canWrite = !_busy && app.canWriteIssues(item.id);
@@ -291,11 +330,10 @@ class _IssueTrackerState extends State<_IssueTracker> {
     Widget field(String label, String value) => Padding(
       padding: const EdgeInsets.only(bottom: 5), child: SelectableText('$label  $value'));
     return ListView(key: ValueKey(item.id), children: [
-      Text(issueNumber(item.id), style: Theme.of(context).textTheme.labelLarge),
       Text(item.title, style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 6, children: [
-        Chip(label: Text(info.status.label)),
+      Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        _statusLabel(info.status),
         Chip(label: Text(info.environment)),
         Chip(label: Text(info.priority.label)),
         if (info.wait != IssueWait.none) Chip(label: Text(info.wait.label)),
@@ -305,7 +343,6 @@ class _IssueTrackerState extends State<_IssueTracker> {
       field('Prijavio', info.reporter),
       if (info.author.isNotEmpty) field('Evidentirao', info.author),
       field('Izvor', info.source),
-      if (info.assignee.isNotEmpty) field('Zadužen', info.assignee),
       if (info.system.isNotEmpty) field('Sistem', info.system),
       if (info.dgpNumber.isNotEmpty) field('DGP', info.dgpNumber),
       if (info.dgpLink.isNotEmpty)
@@ -317,6 +354,12 @@ class _IssueTrackerState extends State<_IssueTracker> {
       if (info.impact.isNotEmpty) field('Uticaj', info.impact),
       if (info.reproduction.isNotEmpty) field('Reprodukcija', info.reproduction),
       if (info.resolution.isNotEmpty) field('Ishod', info.resolution),
+      if (info.emailLink.isNotEmpty)
+        PlatformOpen.isOpenableUrl(info.emailLink)
+            ? Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                onPressed: () => PlatformOpen.url(info.emailLink),
+                icon: const Icon(Icons.email_outlined), label: const Text('Otvori originalni mejl')))
+            : field('Link do mejla', info.emailLink),
       if (info.emailHeaders.isNotEmpty)
         ExpansionTile(tilePadding: EdgeInsets.zero, title: const Text('Zaglavlja originalnog mejla'),
           children: [Align(alignment: Alignment.centerLeft, child: SelectableText(info.emailHeaders))]),

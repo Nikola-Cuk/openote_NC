@@ -1,19 +1,22 @@
 const issueSectionTitle = 'Issue Tracker';
 const issueMetadataKey = 'openoteNC.issue';
 const issueEntryKey = 'openoteNC.issueEntry';
+const issueTimelineKey = 'openoteNC.issueTimeline';
+
+enum PageSortOrder { newestCreated, oldestCreated, aToZ, zToA, activeFirst, closedFirst }
 
 const issueEnvironments = ['Produkcija', 'CroProdukcija', 'Test', 'UAT', 'MPoC'];
 const issueSources = ['Ručno', 'Email', 'Telefon', 'Chat', 'Drugo'];
 
 enum IssueStatus {
-  reported('Prijavljeno'),
-  dgp('Otvoren tiket DGP'),
-  inProgress('U obradi'),
-  testing('Testira se'),
-  done('Završeno');
+  reported('Prijavljeno', '#64748B'),
+  dgp('Otvoren tiket DGP', '#7C3AED'),
+  inProgress('U obradi', '#2563EB'),
+  testing('Testira se', '#A16207'),
+  done('Završeno', '#15803D');
 
-  const IssueStatus(this.label);
-  final String label;
+  const IssueStatus(this.label, this.color);
+  final String label, color;
 }
 
 enum IssuePriority {
@@ -28,11 +31,6 @@ enum IssueWait {
 
   const IssueWait(this.label);
   final String label;
-}
-
-String issueNumber(String pageId) {
-  final suffix = pageId.replaceAll('-', '');
-  return 'ISS-${(suffix.length <= 10 ? suffix : suffix.substring(suffix.length - 10)).toUpperCase()}';
 }
 
 String _text(Map raw, String key) => raw[key] is String ? raw[key] as String : '';
@@ -63,13 +61,13 @@ class IssueDetails {
   const IssueDetails({required this.reportedAt, required this.reporter,
     required this.environment, this.source = 'Ručno', this.author = '',
     this.status = IssueStatus.reported, this.priority = IssuePriority.normal,
-    this.wait = IssueWait.none, this.assignee = '', this.system = '', this.dgpNumber = '',
-    this.dgpLink = '', this.emailHeaders = '', this.impact = '', this.reproduction = '',
+    this.wait = IssueWait.none, this.system = '', this.dgpNumber = '',
+    this.dgpLink = '', this.emailLink = '', this.emailHeaders = '', this.impact = '', this.reproduction = '',
     this.resolution = '', this.history = const []});
 
   final DateTime reportedAt;
-  final String reporter, environment, source, author, assignee, system, dgpNumber,
-      dgpLink, emailHeaders, impact, reproduction, resolution;
+  final String reporter, environment, source, author, system, dgpNumber,
+      dgpLink, emailLink, emailHeaders, impact, reproduction, resolution;
   final IssueStatus status;
   final IssuePriority priority;
   final IssueWait wait;
@@ -78,8 +76,8 @@ class IssueDetails {
   Map<String, Object?> toJson() => {
     'reportedAt': reportedAt.toUtc().toIso8601String(), 'reporter': reporter,
     'environment': environment, 'source': source, 'author': author, 'status': status.name,
-    'priority': priority.name, 'wait': wait.name, 'assignee': assignee, 'system': system,
-    'dgpNumber': dgpNumber, 'dgpLink': dgpLink, 'emailHeaders': emailHeaders,
+    'priority': priority.name, 'wait': wait.name, 'system': system,
+    'dgpNumber': dgpNumber, 'dgpLink': dgpLink, 'emailLink': emailLink, 'emailHeaders': emailHeaders,
     'impact': impact, 'reproduction': reproduction, 'resolution': resolution,
     'history': history.map((change) => change.toJson()).toList(),
   };
@@ -92,12 +90,12 @@ class IssueDetails {
     return IssueDetails(
       reportedAt: date, reporter: _text(value, 'reporter'),
       environment: _text(value, 'environment'), source: _text(value, 'source'),
-      author: _text(value, 'author'), assignee: _text(value, 'assignee'), system: _text(value, 'system'),
+      author: _text(value, 'author'), system: _text(value, 'system'),
       status: IssueStatus.values.asNameMap()[value['status']] ?? IssueStatus.reported,
       priority: IssuePriority.values.asNameMap()[value['priority']] ?? IssuePriority.normal,
       wait: IssueWait.values.asNameMap()[value['wait']] ?? IssueWait.none,
       dgpNumber: _text(value, 'dgpNumber'), dgpLink: _text(value, 'dgpLink'),
-      emailHeaders: _text(value, 'emailHeaders'), impact: _text(value, 'impact'),
+      emailLink: _text(value, 'emailLink'), emailHeaders: _text(value, 'emailHeaders'), impact: _text(value, 'impact'),
       reproduction: _text(value, 'reproduction'), resolution: _text(value, 'resolution'),
       history: changes is List ? changes.map(IssueHistory.fromJson).whereType<IssueHistory>().toList()
           : const [],

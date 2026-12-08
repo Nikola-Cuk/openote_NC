@@ -71,10 +71,10 @@ class _IssueFormState extends State<_IssueForm> {
     'Naslov': TextEditingController(text: widget.issue?.title),
     'Prijavio': TextEditingController(text: _previous?.reporter),
     'Evidentirao': TextEditingController(text: widget.author),
-    'Zadužena osoba': TextEditingController(text: _previous?.assignee),
     'Sistem / komponenta': TextEditingController(text: _previous?.system),
     'DGP broj': TextEditingController(text: _previous?.dgpNumber),
     'DGP link': TextEditingController(text: _previous?.dgpLink),
+    'Link do mejla': TextEditingController(text: _previous?.emailLink),
     'Zaglavlja mejla': TextEditingController(text: _previous?.emailHeaders),
     'Opseg uticaja': TextEditingController(text: _previous?.impact),
     'Koraci za reprodukciju': TextEditingController(text: _previous?.reproduction),
@@ -124,9 +124,9 @@ class _IssueFormState extends State<_IssueForm> {
       details: IssueDetails(
         reportedAt: _moment, reporter: _value('Prijavio'), environment: _environment,
         author: _value('Evidentirao'), source: _source, status: _status, priority: _priority,
-        wait: _wait, assignee: _value('Zadužena osoba'), system: _value('Sistem / komponenta'),
+        wait: _wait, system: _value('Sistem / komponenta'),
         dgpNumber: _value('DGP broj'), dgpLink: _value('DGP link'),
-        emailHeaders: _value('Zaglavlja mejla'), impact: _value('Opseg uticaja'),
+        emailLink: _value('Link do mejla'), emailHeaders: _value('Zaglavlja mejla'), impact: _value('Opseg uticaja'),
         reproduction: _value('Koraci za reprodukciju'), resolution: _value('Ishod'),
       ),
     ));
@@ -169,13 +169,13 @@ class _IssueFormState extends State<_IssueForm> {
             (item) => setState(() => _priority = item)),
           _issueChoice('Zastoj', _wait, IssueWait.values, (item) => item.label,
             (item) => setState(() => _wait = item)),
-          field('Zadužena osoba'),
           field('Sistem / komponenta'),
           field('DGP broj'),
           field('DGP link'),
           field('Opseg uticaja'),
           field('Koraci za reprodukciju', lines: 2),
           field('Ishod', lines: 2),
+          field('Link do mejla'),
           field('Zaglavlja mejla', lines: 3),
         ],
       ))),
@@ -196,13 +196,12 @@ class _EntryForm extends StatefulWidget {
 
 class _EntryFormState extends State<_EntryForm> {
   final _form = GlobalKey<FormState>();
-  final _title = TextEditingController(), _description = TextEditingController();
+  final _description = TextEditingController();
   late final _author = TextEditingController(text: widget.author);
   DateTime _moment = DateTime.now();
 
   @override
   void dispose() {
-    _title.dispose();
     _description.dispose();
     _author.dispose();
     super.dispose();
@@ -219,7 +218,6 @@ class _EntryFormState extends State<_EntryForm> {
             if (mounted && date != null) setState(() => _moment = date);
           }),
         _issueField(_author, 'Autor', required: true),
-        _issueField(_title, 'Sažetak rada', required: true),
         _issueField(_description, 'Opis rada', lines: 4),
       ],
     ))),
@@ -227,8 +225,13 @@ class _EntryFormState extends State<_EntryForm> {
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('Otkaži')),
       FilledButton(onPressed: () {
         if (!(_form.currentState?.validate() ?? false)) return;
+        final description = _description.text.trim();
+        final firstLine = description.split('\n').first.trim();
+        final title = firstLine.characters.length <= 90
+            ? firstLine : '${firstLine.characters.take(90)}…';
         Navigator.pop<EntryDraft>(context, (
-          title: _title.text.trim(), description: _description.text.trim(),
+          title: title.isEmpty ? 'Unos rada ${issueDateTime(_moment)}' : title,
+          description: description,
           entry: IssueEntry(issueId: widget.issueId, at: _moment, author: _author.text.trim()),
         ));
       }, child: const Text('Sačuvaj i otvori editor')),

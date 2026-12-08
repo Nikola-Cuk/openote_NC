@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../core/focus_claim.dart';
 import '../export/pdf_vector_export.dart';
 import '../export/print_page.dart';
+import '../model/issues.dart';
 import '../model/models.dart';
 import '../planner/agenda.dart';
 import '../l10n/l10n.dart';
@@ -2843,6 +2844,31 @@ void _keyboardEnteredRow(AppState app) {
 /// which is the same thing the double-click does — the row owns that state, so
 /// the menu asks it rather than reaching for it. Required, so a new kind of
 /// row cannot quietly ship without it.
+Future<void> _showPageSortMenu(BuildContext context, AppState app, TreeNode section,
+    Offset position) async {
+  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+  final local = overlay.globalToLocal(position);
+  final hasIssues = section.title == issueSectionTitle ||
+      app.issueTrackerData().issues.any((issue) => app.node(issue.id)?.parentId == section.id);
+  final options = {
+    PageSortOrder.newestCreated: 'Datum kreiranja · novije prvo',
+    PageSortOrder.oldestCreated: 'Datum kreiranja · starije prvo',
+    PageSortOrder.aToZ: 'A → Z',
+    PageSortOrder.zToA: 'Z → A',
+    if (hasIssues) ...{
+      PageSortOrder.activeFirst: 'Aktivne prijave prvo',
+      PageSortOrder.closedFirst: 'Završene prijave prvo',
+    },
+  };
+  final order = await showMenu<PageSortOrder>(
+    context: context,
+    position: RelativeRect.fromSize(local & Size.zero, overlay.size),
+    items: [for (final option in options.entries)
+      PopupMenuItem(value: option.key, child: Text(option.value))],
+  );
+  if (context.mounted && order != null) app.sortSection(section.id, order: order);
+}
+
 Future<void> showNodeMenu(BuildContext context, AppState app, TreeNode node,
     {required bool canIndent,
     required Offset position,
@@ -2850,6 +2876,7 @@ Future<void> showNodeMenu(BuildContext context, AppState app, TreeNode node,
   final l = L.of(context);
   final isPage = node.kind == NodeKind.page;
   final isSection = node.kind == NodeKind.section;
+  final pageSection = isPage ? app.node(node.parentId) : null;
   final overlay =
       Overlay.of(context).context.findRenderObject() as RenderBox?;
   final action = await showMenu<String>(
@@ -2871,6 +2898,8 @@ Future<void> showNodeMenu(BuildContext context, AppState app, TreeNode node,
       const PopupMenuDivider(),
       _nodeItem('up', Icons.keyboard_arrow_up, l.navMenuMoveUp),
       _nodeItem('down', Icons.keyboard_arrow_down, l.navMenuMoveDown),
+      if (pageSection != null && app.canWriteIssues(pageSection.id))
+        _nodeItem('sortpages', Icons.sort, 'Sortiraj strane…'),
       if (isSection) ...[
         const PopupMenuDivider(),
         // The colour chip is the obvious thing to right-click, so this is
@@ -2966,6 +2995,8 @@ Future<void> showNodeMenu(BuildContext context, AppState app, TreeNode node,
       app.moveNode(node.id, 1);
     case 'newpage':
       await app.addPage(sectionId: node.id);
+    case 'sortpages':
+      if (pageSection != null) await _showPageSortMenu(context, app, pageSection, position);
     case 'sortaz':
       app.sortSection(node.id, byTitle: true);
     case 'sortdate':

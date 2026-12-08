@@ -3769,8 +3769,9 @@ class Repository {
   Map<String, Map<String, dynamic>> trackerPageProperties(String notebookId) => {
     for (final row in _db(notebookId).select(
       'SELECT page_id, json_extract(json, ?) AS props FROM page_mirror '
-      'WHERE json LIKE ? OR json LIKE ?',
-      const [r'$.page', '%"openoteNC.issue":%', '%"openoteNC.issueEntry":%'],
+      'WHERE json LIKE ? OR json LIKE ? OR json LIKE ?',
+      const [r'$.page', '%"openoteNC.issue":%', '%"openoteNC.issueEntry":%',
+        '%"openoteNC.issueTimeline":%'],
     ))
       if (row['props'] case final String props)
         row['page_id'] as String: (jsonDecode(props) as Map).cast<String, dynamic>(),

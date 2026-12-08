@@ -148,7 +148,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final events = TimelineEvent.of(block);
+    final events = app.timelineEvents(block);
     final editable = app.canEditTimeline(block);
     return Material(
       color: colors.surfaceContainerLow,
@@ -488,7 +488,7 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       lastDate: last,
     );
     if (!mounted || day == null) return;
-    final currentEvents = TimelineEvent.of(block);
+    final currentEvents = app.timelineEvents(block);
     if (currentEvents.isEmpty) return;
     setState(() {
       _focusedDay = day;
@@ -997,7 +997,8 @@ class _TimelineBlockViewState extends State<TimelineBlockView> {
       child: InkWell(
         customBorder: shape,
         mouseCursor: editable && details.showResizeHandle ? SystemMouseCursors.move : null,
-        onTap: editable ? () => _edit(event: event) : null,
+        onTap: editable ? () => _edit(event: event)
+            : app.isIssueTimeline(block) ? () => app.openTimelineCanvas(block, event) : null,
         child: Padding(
           padding: padding,
           child: Align(
