@@ -43,6 +43,7 @@ import '../onenote/graph_links.dart';
 import '../model/models.dart';
 import '../model/page_stats.dart' show visibleMarkdownText;
 import '../model/timeline.dart';
+import '../model/issues.dart';
 import '../planner/reminders.dart';
 import '../model/table_conversion.dart';
 import '../store/database.dart'
@@ -483,6 +484,146 @@ class AppState extends ChangeNotifier
   // answered from live state by the tools layer, these read the store.
 
   List<TreeNode> readNodesOf(String nb) => _repo.loadNodes(nb);
+
+  ({List<TrackerIssue> issues, List<TrackerEntry> entries}) issueTrackerData() {
+    final nb = notebookId;
+    if (nb == null) return (issues: [], entries: []);
+    final stored = _repo.trackerPageProperties(nb);
+    if (pageId case final current?) stored[current] = pageProps.toJson();
+    final issues = <TrackerIssue>[];
+    final entries = <TrackerEntry>[];
+    for (final page in nodes) {
+      final props = stored[page.id];
+      if (props == null || page.kind != NodeKind.page || isLocked(page.id)) continue;
+      final issue = IssueDetails.fromJson(props[issueMetadataKey]);
+      if (issue != null) issues.add((id: page.id, title: page.title, details: issue));
+      final entry = IssueEntry.fromJson(props[issueEntryKey]);
+      if (entry != null) entries.add((id: page.id, title: page.title, entry: entry));
+    }
+    final issueIds = issues.map((issue) => issue.id).toSet();
+    entries.removeWhere((entry) => !issueIds.contains(entry.entry.issueId));
+    issues.sort((a, b) => b.details.reportedAt.compareTo(a.details.reportedAt));
+    entries.sort((a, b) => b.entry.at.compareTo(a.entry.at));
+    return (issues: issues, entries: entries);
+  }
+
+  bool canWriteIssues([String? page]) {
+    final nb = notebookId;
+    return nb != null && !notebookIsReadOnly(nb) &&
+        (page == null || node(page) != null && !isLocked(page));
+  }
+
+  Map<String, dynamic> get issueTrackerViews {
+    final raw = _repo.getSetting('issueTrackerViews:$notebookId');
+    return raw is Map ? Map<String, dynamic>.from(raw) : {};
+  }
+
+  void saveIssueTrackerView(String name, Map<String, Object?> filters) {
+    if (notebookId == null || name.trim().isEmpty) return;
+    _repo.setSetting('issueTrackerViews:$notebookId',
+        {...issueTrackerViews, name.trim(): filters});
+  }
+
+  Future<String?> createIssue(String title, IssueDetails details, String description) =>
+      _createTrackerPage(title, description, issueMetadataKey, details.toJson());
+
+  Future<String?> addIssueEntry(String issueId, String title, IssueEntry entry,
+      String description) => _createTrackerPage(title, description, issueEntryKey,
+        entry.toJson(), parentIssue: issueId);
+
+  Future<String?> _createTrackerPage(String title, String description, String key,
+      Map<String, Object?> details, {String? parentIssue}) async {
+    final nb = notebookId;
+    if (nb == null || title.trim().isEmpty || !canWriteIssues(parentIssue)) return null;
+    final recorder = await warmRecorder(nb);
+    if (notebookId != nb || !canWriteIssues(parentIssue)) return null;
+    final parent = node(parentIssue);
+    final existingSection = parent == null
+        ? nodes.where((n) => n.kind == NodeKind.section && n.title == issueSectionTitle).firstOrNull
+        : node(parent.parentId);
+    if (existingSection != null && isLocked(existingSection.id)) return null;
+    final section = existingSection ??
+        TreeNode(kind: NodeKind.section, title: issueSectionTitle, position: _nextPosition());
+    final page = TreeNode(kind: NodeKind.page, title: title.trim(),
+        parentId: section.id, position: _nextPosition(),
+        level: parent == null ? 0 : (parent.level + 1).clamp(0, 2));
+    final props = PageProps(unknownFields: {key: details});
+    final content = [
+      if (description.trim().isNotEmpty)
+        Block(type: BlockType.text, x: pageLeftMargin, y: contentTop, w: 640,
+          content: {'text': description.trim(), 'autoWidth': false}),
+    ];
+    final ordered = pagesOf(section.id).toList();
+    var insertAt = ordered.length;
+    if (parent != null) {
+      final index = ordered.indexWhere((item) => item.id == parent.id);
+      if (index >= 0) {
+        insertAt = index + 1;
+        while (insertAt < ordered.length && ordered[insertAt].level > parent.level) {
+          insertAt++;
+        }
+      }
+    }
+    ordered.insert(insertAt, page);
+    final firstPosition = nowMs();
+    final stored = _repo.runInTransaction(nb, () {
+      final saved = <TreeNode>[];
+      if (existingSection == null) saved.add(_repo.upsertNode(nb, section));
+      for (var i = 0; i < ordered.length; i++) {
+        final item = ordered[i];
+        saved.add(_repo.upsertNode(nb, TreeNode(
+          id: item.id, kind: item.kind, title: item.title, parentId: item.parentId,
+          level: item.level, createdAt: item.createdAt, color: item.color,
+          position: 'a${(firstPosition + i).toString().padLeft(15, '0')}',
+        )));
+      }
+      _repo.writePage(nb, page.id, content, props);
+      return saved;
+    });
+    try {
+      for (final item in stored) { recorder?.node(item); }
+      recorder?.page(page.id, content, props);
+    } catch (error) {
+      _noteLogProblem('recording tracker page ${page.id} failed', error);
+    }
+    if (notebookId == nb) reloadNodes();
+    return page.id;
+  }
+
+  Set<String> issueContentMatches(String query) {
+    final nb = notebookId;
+    if (nb == null || query.trim().isEmpty) return {};
+    return _repo.searchPageContent(nb, query, limit: null, allMatches: true)
+        .map((hit) => hit.pageId).toSet();
+  }
+
+  Future<bool> updateIssue(String id, String title, IssueDetails details) async {
+    final nb = notebookId;
+    if (nb == null || title.trim().isEmpty || !canWriteIssues(id)) return false;
+    final recorder = await warmRecorder(nb);
+    if (notebookId != nb || !canWriteIssues(id)) return false;
+    final current = id == pageId;
+    final data = current ? PageData(blocks, pageProps) : _repo.readPage(nb, id);
+    final previous = IssueDetails.fromJson(data.props.unknownFields[issueMetadataKey]);
+    if (previous == null) return false;
+    final next = details.withHistoryFrom(previous, details.author, DateTime.now());
+    if (current) pushUndo();
+    data.props.unknownFields[issueMetadataKey] = next.toJson();
+    if (current) {
+      markDirty();
+      await flushSave();
+    } else {
+      final content = InkStorage.persistAll(data.blocks,
+          (bytes) => importBlob(nb, bytes, inkMimeType));
+      await engine.savePage(nb, id, content, data.props);
+      recorder?.page(id, content, data.props);
+    }
+    if (notebookId == nb) {
+      renameNode(id, title.trim(), notify: false);
+      notifyListeners();
+    }
+    return true;
+  }
 
   PageData readPageOf(String nb, String pageId) => _repo.readPage(nb, pageId);
 

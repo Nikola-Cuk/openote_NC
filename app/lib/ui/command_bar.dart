@@ -3,6 +3,8 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import '../model/issues.dart';
+import 'issue_tracker.dart';
 import 'package:flutter/services.dart';
 
 import '../export/markdown_export.dart';
@@ -433,6 +435,12 @@ class _CommandBarState extends State<CommandBar> with MemoBuild<CommandBar> {
                         selected: app.showPlannerPanel,
                         onPressed: app.togglePlannerPanel,
                         inline: _PlannerButton(app: app),
+                      ),
+                      ToolbarControl(
+                        width: 40,
+                        icon: Icons.bug_report_outlined,
+                        label: issueSectionTitle,
+                        onPressed: app.notebookId == null ? null : () => showIssueTracker(context, app),
                       ),
                       // **One button for the three views of this page.**
                       // The owner: *"I think we can probably combine page
