@@ -203,6 +203,7 @@ class _CommandBarState extends State<CommandBar> with MemoBuild<CommandBar> {
         _tab,
         app.tool,
         app.pageId != null,
+        app.notebookId != null,
         // The version, not the object: a new `UpdateInfo` for the same release
         // must not count as a change.
         app.updateAvailable?.version,
@@ -1069,6 +1070,7 @@ class _CommandBarState extends State<CommandBar> with MemoBuild<CommandBar> {
   Widget _insertRow(BuildContext context) => _insertRowFor(context, L.of(context));
 
   Widget _insertRowFor(BuildContext context, L l) => CompactingToolbar(
+        key: const ValueKey('insert-ribbon-tools'),
         controls: [
           for (final item in kInsertRibbon)
             ToolbarControl(

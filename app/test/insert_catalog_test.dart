@@ -429,13 +429,17 @@ void main() {
 
       expect(find.byType(Scrollable), findsNothing,
           reason: 'the old rescue is gone — nothing here scrolls any more');
-      expect(find.byTooltip('More'), findsOneWidget,
+      final more = find.descendant(
+        of: find.byKey(const ValueKey('insert-ribbon-tools')),
+        matching: find.byTooltip('More'),
+      );
+      expect(more, findsOneWidget,
           reason: 'thirteen labelled buttons do not fit a 1280px window; '
               'something has to fold, or a wider regression than this test '
               'caught it');
 
       // Whatever folded is REACHABLE, not simply gone.
-      await tester.tap(find.byTooltip('More'));
+      await tester.tap(more);
       await tester.pumpAndSettle();
       final visible = kInsertRibbon
           .where((i) => find.text(i.label(l)).evaluate().isNotEmpty)
